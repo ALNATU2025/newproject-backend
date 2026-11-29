@@ -62,6 +62,9 @@ function user(u, { admin = false } = {}) {
     out.lastSeenAt = u.lastSeenAt || u.lastLoginAt || null;
     out.lastTransactionAt = u.lastTransactionAt || null;
     out.referredBy = id(u.referredBy);
+    // Limits set for this user only (null = the tier's limits).
+    out.tierDaily = typeof u.tierDaily === 'number' ? toNaira(u.tierDaily) : null;
+    out.tierMaxBalance = typeof u.tierMaxBalance === 'number' ? toNaira(u.tierMaxBalance) : null;
   }
   return out;
 }
