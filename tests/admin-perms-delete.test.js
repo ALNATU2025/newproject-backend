@@ -41,7 +41,7 @@ describe('delete account', () => {
     const admin = await readyUser({ role: 'admin', email: 'adm@x.co', phone: '08030000042' });
     const u = await readyUser({ fullName: 'Ada Obi', email: 'ada@x.co', phone: '08030000043' });
     await User.updateOne({ _id: u.user.id }, { $set: { balance: 50000 } });
-    await Transaction.create({ user: u.user.id, reference: 'T1', type: 'purchase', direction: 'debit', amount: 1000, status: 'success', description: 'Airtime' });
+    await Transaction.create({ user: u.user.id, reference: 'T1', type: 'airtime', wallet: 'main', direction: 'debit', amount: 1000, status: 'success', description: 'Airtime' });
 
     // Admins can't delete by default.
     let r = await api().delete(`/api/admin/users/${u.user.id}`).set(auth(admin.token)).send({ reason: 'Asked', confirmName: 'Ada Obi' });
