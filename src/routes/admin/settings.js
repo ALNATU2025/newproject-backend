@@ -48,6 +48,8 @@ function publicSettings(s) {
     // Sierra Leone account levels (Leones; null = no limit)
     slTiers: Object.fromEntries(
       Object.entries(s.slTiers || {}).map(([t, v]) => [t, { daily: nairaOrNull(v.daily), maxBalance: nairaOrNull(v.maxBalance) }]),
+    ),
+    // Nigeria account levels (Naira; null = no limit)
     ngTiers: Object.fromEntries(
       Object.entries(s.ngTiers || {}).map(([t, v]) => [t, { daily: nairaOrNull(v.daily), maxBalance: nairaOrNull(v.maxBalance) }]),
     ),
