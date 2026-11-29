@@ -9,7 +9,7 @@ const router = express.Router();
 router.use(requireAuth, requireAdmin);
 
 router.get('/me', (req, res) =>
-  ok(res, { id: String(req.user._id), fullName: req.user.fullName, role: req.user.role, permissions: permissionsFor(req.user.role) }),
+  ok(res, { id: String(req.user._id), fullName: req.user.fullName, role: req.user.role, permissions: permissionsFor(req.user) }),
 );
 
 router.use('/dashboard', require('./dashboard'));

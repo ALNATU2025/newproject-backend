@@ -1,7 +1,8 @@
 // Manage users: list, view, edit, approve, (de)activate, wallet credit/debit,
 // PIN unlock/reset and history.
+const crypto = require('crypto');
 const express = require('express');
-const { User, Transaction, AuditLog } = require('../../models');
+const { User, Transaction, AuditLog, Device } = require('../../models');
 const { requirePermission } = require('../../middleware/auth');
 const { validate, z, fields } = require('../../middleware/validate');
 const { asyncHandler, ok, pageParams, escapeRegex, makeReference } = require('../../utils/helpers');
@@ -13,6 +14,7 @@ const pinService = require('../../services/pin');
 const { audit } = require('../../services/alerts');
 const { notify } = require('../../services/notify');
 const { fmt } = require('../../services/limits');
+const { formatMoney } = require('../../utils/money');
 const serialize = require('../../serializers');
 const { getSettings } = require('../../services/settings');
 const { ratesFor } = require('../../services/commission');
@@ -44,6 +46,8 @@ router.get(
     const { q, filter } = req.query;
     const { page, limit, skip } = pageParams(req.query, 30);
     const where = {};
+    // Deleted accounts are hidden from the list (records are kept).
+    where.deletedAt = null;
     if (filter === 'active') where.isActive = true;
     if (filter === 'inactive') where.isActive = false;
     if (filter === 'admins') where.role = { $ne: 'user' };
@@ -332,5 +336,71 @@ router.get(
 
 router.get('/meta/reasons', requirePermission('wallet:fund'), (req, res) => ok(res, REASONS));
 
+
+/**
+ * Delete a customer's account (for example when they ask us to). Personal
+ * details are removed and the account can never be used again; transaction
+ * records stay (with the name "Deleted user") as the law requires.
+ *   DELETE /api/admin/users/:id  { reason, confirmName, force? }
+ * [force] is needed when the account still has money in it.
+ */
+router.delete(
+  '/:id',
+  requirePermission('users:delete'),
+  validate({
+    params: z.object({ id: fields.objectId }),
+    body: z.object({
+      reason: z.string().trim().min(3, 'Give a reason').max(300),
+      confirmName: z.string().trim().min(1),
+      force: z.boolean().optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const u = await User.findById(req.params.id).select('+avatar +knownDevices');
+    if (!u || u.deletedAt) throw notFound('User not found.', 'USER_NOT_FOUND');
+    if (String(u._id) === String(req.user._id)) throw badRequest('You can\'t delete your own account here.', 'SELF_ACTION');
+    if (u.role !== 'user') throw badRequest('Remove this person\'s admin role first.', 'IS_STAFF');
+    if (req.body.confirmName.toLowerCase() !== u.fullName.trim().toLowerCase()) {
+      throw badRequest('Type the customer\'s full name exactly to confirm.', 'CONFIRM_MISMATCH');
+    }
+    const money = (u.balance || 0) + (u.commissionBalance || 0);
+    if (money > 0 && !req.body.force) {
+      throw badRequest(
+        `This account still has ${formatMoney(u.balance || 0, u.country === 'SL' ? 'SLE' : 'NGN')} in the wallet and ${formatMoney(u.commissionBalance || 0, u.country === 'SL' ? 'SLE' : 'NGN')} in earnings. Pay it out first, or confirm to delete anyway.`,
+        'HAS_BALANCE',
+      );
+    }
+    const pending = await Transaction.countDocuments({ user: u._id, status: 'pending' });
+    if (pending) throw badRequest('This account has payments still processing. Try again when they finish.', 'HAS_PENDING');
+
+    const before = { fullName: u.fullName, email: u.email, phone: u.phone, balance: u.balance || 0, commission: u.commissionBalance || 0 };
+    const tag = String(u._id);
+    u.fullName = 'Deleted user';
+    u.email = `deleted+${tag}@deleted.dalabapay.invalid`;
+    u.phone = `deleted-${tag}`;
+    u.passwordHash = crypto.randomBytes(32).toString('hex');
+    u.pinHash = null;
+    u.pinSet = false;
+    u.avatar = null;
+    u.avatarUpdatedAt = null;
+    u.knownDevices = [];
+    u.referralCode = undefined;
+    u.isActive = false;
+    u.tokenVersion = (u.tokenVersion || 0) + 1;
+    u.deletedAt = new Date();
+    u.deletionReason = req.body.reason;
+    u.kyc = { status: 'none' };
+    u.dedicatedAccount = {};
+    u.agent = { status: 'none' };
+    u.preferences = { biometricEnabled: false, pushEnabled: false };
+    u.markModified('kyc');
+    u.markModified('dedicatedAccount');
+    u.markModified('agent');
+    await u.save();
+    await Device.deleteMany({ user: u._id }).catch(() => {});
+    await audit(req.user._id, 'user.delete', { targetUser: u._id, details: { ...before, reason: req.body.reason, forced: Boolean(req.body.force) } });
+    ok(res, { deleted: true });
+  }),
+);
 
 module.exports = router;

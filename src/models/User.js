@@ -54,6 +54,11 @@ const userSchema = new mongoose.Schema(
     tierBlocks: { type: mongoose.Schema.Types.Mixed, default: {} },
 
     role: { type: String, enum: ROLES, default: 'user', index: true },
+    // Permissions hand-picked by a Super Admin; absent = the role's defaults.
+    customPermissions: { type: [String], default: undefined },
+    // Account deleted (personal details removed; records kept as the law requires).
+    deletedAt: { type: Date, default: null },
+    deletionReason: { type: String, default: null },
     isActive: { type: Boolean, default: true },
     isApproved: { type: Boolean, default: true },
 

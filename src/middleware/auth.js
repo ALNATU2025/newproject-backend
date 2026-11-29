@@ -47,7 +47,7 @@ async function requireAuth(req, res, next) {
 function requirePermission(permission) {
   return (req, res, next) => {
     if (!req.user) return next(unauthorized());
-    if (!can(req.user.role, permission)) {
+    if (!can(req.user, permission)) {
       return next(forbidden('Admin access required for this action.', 'ADMIN_REQUIRED'));
     }
     return next();

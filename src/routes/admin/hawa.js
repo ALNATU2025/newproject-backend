@@ -14,7 +14,7 @@ const assistant = require('../../services/assistant');
 const router = express.Router();
 
 router.get('/status', requirePermission('dashboard:read'), (req, res) =>
-  ok(res, { configured: Boolean(env.anthropic.apiKey), model: env.anthropic.model, tools: hawa.toolsFor(req.user.role).map((t) => t.name) }),
+  ok(res, { configured: Boolean(env.anthropic.apiKey), model: env.anthropic.model, tools: hawa.toolsFor(req.user).map((t) => t.name) }),
 );
 
 // Each question costs money at Anthropic: a per-admin ceiling.

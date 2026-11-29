@@ -283,7 +283,7 @@ const ACTIONS = [
   },
 ];
 
-const toolsFor = (role) => [...TOOLS, ...ACTIONS].filter((t) => can(role, t.permission));
+const toolsFor = (who) => [...TOOLS, ...ACTIONS].filter((t) => can(who, t.permission));
 
 function systemPrompt(admin, { voice = false } = {}) {
   const now = new Date().toLocaleString('en-GB', { timeZone: 'Africa/Lagos', dateStyle: 'full', timeStyle: 'short' });
@@ -323,7 +323,7 @@ class HawaError extends assistant.AssistantError {}
  */
 async function ask({ messages, admin, call, voice = false }) {
   try {
-    const out = await assistant.run({ name: 'Hawa', system: systemPrompt(admin, { voice }), tools: toolsFor(admin.role), messages, call, maxTokens: voice ? 600 : 1500 });
+    const out = await assistant.run({ name: 'Hawa', system: systemPrompt(admin, { voice }), tools: toolsFor(admin), messages, call, maxTokens: voice ? 600 : 1500 });
     return { reply: out.reply, tools: out.tools, actions: out.actions };
   } catch (e) {
     if (e instanceof assistant.AssistantError) throw new HawaError(e.message, e.code.replace(/^AI_/, 'HAWA_'), e.status);
