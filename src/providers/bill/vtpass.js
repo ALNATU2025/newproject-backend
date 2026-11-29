@@ -11,8 +11,16 @@
 //   GET  get-international-airtime-operators?code=GH&product_type_id=1
 //   GET  service-variations?serviceID=foreign-airtime&operator_id=…&product_type_id=…
 //   POST pay
-// • Both: POST requery (status), GET balance (VTpass wallet, health)
-// Other services answer "not connected yet" until they are added.
+// • Airtime — serviceID mtn | airtel | glo | etisalat (9mobile): POST pay
+// • Data — serviceID mtn-data | airtel-data | glo-data | etisalat-data:
+//   GET service-variations, POST pay (billersCode = phone)
+// • Electricity — 12 discos (ikeja-electric …): POST merchant-verify with
+//   type prepaid|postpaid, POST pay (variation_code = meter type) → token
+// • Education — waec (result checker PINs), waec-registration, jamb
+//   (Profile ID verified with merchant-verify) → PINs
+// • Insurance — third party motor (ui-insure): options from
+//   universal-insurance/options/*, POST pay → certificate
+// • All: POST requery (status), GET balance (VTpass wallet, health)
 //
 // Auth: api-key + public-key on GET, api-key + secret-key on POST.
 // Amounts given to and returned from this module are kobo.
@@ -188,7 +196,7 @@ function createVtpass({
       return await call(method, path, body);
     } catch (e) {
       if (e.status) throw e; // already an AppError
-      throw unavailable('The TV provider is not reachable right now. Please try again shortly.', 'PROVIDER_UNAVAILABLE');
+      throw unavailable('The provider is not reachable right now. Please try again shortly.', 'PROVIDER_UNAVAILABLE');
     }
   }
 
@@ -213,7 +221,15 @@ function createVtpass({
       totalAmount: t.total_amount ?? null,
     };
     const data = { providerRaw: raw };
-    if (json.purchased_code) data.token = String(json.purchased_code);
+    if (json.purchased_code) data.token = String(json.purchased_code).replace(/^\s*(token|pin)\s*:\s*/i, '').trim();
+    if (json.mainToken) data.token = String(json.mainToken).trim();
+    const units = json.units ?? json.Units ?? json.mainTokenUnits;
+    if (units !== undefined && units !== null && String(units).trim()) data.units = `${String(units).replace(/\s*kwh\s*$/i, '')} kWh`;
+    if (Array.isArray(json.tokens) && json.tokens.length) {
+      data.pins = json.tokens.map((x) => ({ pin: String(x).trim(), serial: null }));
+    }
+    if (json.certUrl) data.certificateUrl = String(json.certUrl);
+    if (json.certificateNumber || json.CertificateNumber) data.certificateNumber = String(json.certificateNumber || json.CertificateNumber);
     if (Array.isArray(json.cards) && json.cards.length) {
       data.pins = json.cards.map((c) => ({
         pin: String(c.pin || c.Pin || c.code || c.Code || ''),
@@ -425,8 +441,262 @@ function createVtpass({
     return result;
   }
 
+  // ── Airtime / data ──────────────────────────────────────
+
+  const NETWORKS = [
+    { id: 'mtn', name: 'MTN', airtime: 'mtn', data: 'mtn-data' },
+    { id: 'airtel', name: 'Airtel', airtime: 'airtel', data: 'airtel-data' },
+    { id: 'glo', name: 'Glo', airtime: 'glo', data: 'glo-data' },
+    { id: '9mobile', name: '9mobile', airtime: 'etisalat', data: 'etisalat-data' },
+  ];
+  function networkOrFail(id) {
+    const n = NETWORKS.find((x) => x.id === id);
+    if (!n) throw badRequest('Choose a valid network.', 'INVALID_NETWORK');
+    return n;
+  }
+
+  async function networks() {
+    return NETWORKS.map(({ id, name }) => ({ id, name }));
+  }
+
+  /** Fixed-price variations of a service, cached for 10 minutes. */
+  async function variations(serviceID) {
+    const hit = planCache.get(serviceID);
+    if (hit && Date.now() - hit.at < PLAN_TTL_MS) return hit.plans;
+    const json = await lookup('GET', `service-variations?serviceID=${encodeURIComponent(serviceID)}`);
+    const list = (json.content && (json.content.variations || json.content.varations)) || [];
+    const plans = list
+      .filter((v) => Number(v.variation_amount) > 0)
+      .map((v) => ({
+        code: String(v.variation_code),
+        name: String(v.name).replace(/\s+/g, ' ').trim(),
+        amount: kobo(v.variation_amount),
+        validity: validityFrom(v.name),
+      }));
+    if (!plans.length) throw unavailable('No plans are available right now. Please try again later.', 'PROVIDER_UNAVAILABLE');
+    planCache.set(serviceID, { at: Date.now(), plans });
+    return plans;
+  }
+
+  async function dataPlans(network) {
+    return variations(networkOrFail(network).data);
+  }
+
+  // ── Electricity ─────────────────────────────────────────
+
+  const DISCOS = [
+    ['ikeja-electric', 'Ikeja Electric', 'IKEDC'],
+    ['eko-electric', 'Eko Electric', 'EKEDC'],
+    ['abuja-electric', 'Abuja Electric', 'AEDC'],
+    ['ibadan-electric', 'Ibadan Electric', 'IBEDC'],
+    ['enugu-electric', 'Enugu Electric', 'EEDC'],
+    ['portharcourt-electric', 'Port Harcourt Electric', 'PHED'],
+    ['kano-electric', 'Kano Electric', 'KEDCO'],
+    ['jos-electric', 'Jos Electric', 'JED'],
+    ['kaduna-electric', 'Kaduna Electric', 'KAEDCO'],
+    ['benin-electric', 'Benin Electric', 'BEDC'],
+    ['aba-electric', 'Aba Power', 'ABA'],
+    ['yola-electric', 'Yola Electric', 'YEDC'],
+  ];
+  function discoOrFail(id) {
+    if (!DISCOS.some(([d]) => d === id)) throw badRequest('Choose a valid electricity provider.', 'INVALID_PROVIDER');
+  }
+
+  async function discos() {
+    return DISCOS.map(([id, name, shortName]) => ({ id, name, shortName }));
+  }
+
+  async function verifyMeter(disco, meterNumber, meterType = 'prepaid') {
+    discoOrFail(disco);
+    const json = await lookup('POST', 'merchant-verify', { billersCode: String(meterNumber), serviceID: disco, type: meterType });
+    const c = json.content || {};
+    if (String(json.code) !== '000' || c.error || c.WrongBillersCode === true || !c.Customer_Name) {
+      throw badRequest(c.error || 'We couldn\'t find this meter number. Please check it.', 'NOT_FOUND');
+    }
+    return {
+      customerName: String(c.Customer_Name).trim(),
+      address: String(c.Address || c.Customer_Address || '').trim() || null,
+      meterNumber: String(c.Meter_Number || c.MeterNumber || meterNumber),
+      minimumAmount: c.Minimum_Amount || c.Min_Purchase_Amount ? kobo(c.Minimum_Amount || c.Min_Purchase_Amount) : null,
+      outstanding: c.Customer_Arrears ? kobo(c.Customer_Arrears) : null,
+    };
+  }
+
+  // ── Education ───────────────────────────────────────────
+
+  const EDUCATION = [
+    { id: 'waec', name: 'WAEC Result Checker', requiresProfile: false, allowQuantity: true },
+    { id: 'waec-registration', name: 'WAEC Registration', requiresProfile: false, allowQuantity: false },
+    { id: 'jamb', name: 'JAMB', requiresProfile: true, allowQuantity: false },
+  ];
+
+  async function educationProducts() {
+    const out = [];
+    for (const e of EDUCATION) {
+      try {
+        out.push({ ...e, variations: await variations(e.id) });
+      } catch {
+        // One product being unavailable doesn't hide the others.
+      }
+    }
+    if (!out.length) throw unavailable('Exam PINs are not available right now. Please try again later.', 'PROVIDER_UNAVAILABLE');
+    return out;
+  }
+
+  async function verifyEducationProfile(serviceId, profileId, variationCode) {
+    if (serviceId !== 'jamb') throw badRequest('This service doesn\'t need a profile ID.');
+    const json = await lookup('POST', 'merchant-verify', { billersCode: String(profileId), serviceID: 'jamb', type: variationCode || 'utme-no-mock' });
+    const c = json.content || {};
+    if (String(json.code) !== '000' || c.error || !c.Customer_Name) {
+      throw badRequest(c.error || 'Invalid Profile ID. Please check and try again.', 'NOT_FOUND');
+    }
+    return { customerName: String(c.Customer_Name).trim() };
+  }
+
+  // ── Insurance (third party motor) ───────────────────────
+
+  const INSURANCE = 'ui-insure';
+  const optionCache = new Map();
+
+  /** VTpass option lists come as [{ SomethingCode, SomethingName }] — read either shape. */
+  function pairs(json) {
+    const list = Array.isArray(json.content) ? json.content : (json.content && Object.values(json.content).find(Array.isArray)) || [];
+    return list.map((o) => {
+      if (typeof o !== 'object' || o === null) return { id: String(o), name: String(o) };
+      const keys = Object.keys(o);
+      const codeKey = keys.find((k) => /code|id|value/i.test(k)) || keys[0];
+      const nameKey = keys.find((k) => k !== codeKey && /name|make|model|color|colour|state|lga|capacity|label/i.test(k)) || keys.find((k) => k !== codeKey) || codeKey;
+      return { id: String(o[codeKey]), name: String(o[nameKey]).trim() };
+    }).filter((x) => x.id && x.name);
+  }
+
+  async function options(path) {
+    const hit = optionCache.get(path);
+    if (hit && Date.now() - hit.at < PLAN_TTL_MS) return hit.v;
+    const v = pairs(await lookup('GET', `universal-insurance/options/${path}`));
+    optionCache.set(path, { at: Date.now(), v });
+    return v;
+  }
+
+  async function insuranceOptions() {
+    const [types, makes, colors, engines, states] = await Promise.all([
+      variations(INSURANCE),
+      options('brand'),
+      options('color').catch(() => []),
+      options('engine-capacity').catch(() => []),
+      options('state').catch(() => []),
+    ]);
+    return {
+      types,
+      makes,
+      colors: colors.map((c) => c.name),
+      engineCapacities: engines.map((e) => e.name),
+      states: states.map((x) => x.name),
+      // Codes VTpass wants back on purchase.
+      codes: {
+        colors: Object.fromEntries(colors.map((c) => [c.name, c.id])),
+        engineCapacities: Object.fromEntries(engines.map((e) => [e.name, e.id])),
+        states: Object.fromEntries(states.map((x) => [x.name, x.id])),
+      },
+    };
+  }
+
+  async function insuranceModels(makeId) {
+    return options(`model/${encodeURIComponent(makeId)}`);
+  }
+
+  async function insuranceLgas(state) {
+    const states = await options('state');
+    const st = states.find((x) => x.name === state || x.id === state);
+    if (!st) return [];
+    return (await options(`lga/${encodeURIComponent(st.id)}`)).map((x) => x.name);
+  }
+
+  async function buyInsurance(args) {
+    const { requestId, amount, typeCode, plateNumber, chassisNumber, yearOfMake, make, model, color, engineCapacity, state, lga, insuredName, email, phone } = args;
+    const o = await insuranceOptions().catch(() => ({ codes: { colors: {}, engineCapacities: {}, states: {} } }));
+    let lgaCode = lga;
+    if (state && lga) {
+      try {
+        const st = (await options('state')).find((x) => x.name === state || x.id === state);
+        const l = st ? (await options(`lga/${encodeURIComponent(st.id)}`)).find((x) => x.name === lga) : null;
+        if (l) lgaCode = l.id;
+      } catch {
+        // keep the name
+      }
+    }
+    const body = {
+      request_id: requestId,
+      serviceID: INSURANCE,
+      billersCode: plateNumber,
+      variation_code: typeCode,
+      amount: naira(amount),
+      phone: String(phone || ''),
+      Insured_Name: insuredName,
+      Engine_Number: chassisNumber || '',
+      Chassis_Number: chassisNumber || '',
+      Plate_Number: plateNumber,
+      Vehicle_Make: make || '',
+      Vehicle_Color: (color && o.codes.colors[color]) || color || '',
+      Vehicle_Model: model || '',
+      Year_of_Make: yearOfMake || '',
+      State: (state && o.codes.states[state]) || state || '',
+      Lga: lgaCode || '',
+      Engine_Capacity: (engineCapacity && o.codes.engineCapacities[engineCapacity]) || engineCapacity || '',
+      email: email || '',
+    };
+    const json = await call('POST', 'pay', body);
+    const r = await interpret(json, { requestId, expectedKobo: amount });
+    if (r.status !== 'success') logDecline(INSURANCE, json, body, 'plan');
+    return r;
+  }
+
+  /** Airtime, data, electricity and education payments. */
+  async function payBill(args) {
+    const { service, requestId, recipient, amount, phone } = args;
+    let body;
+    if (service === 'airtime') {
+      const n = networkOrFail(args.network);
+      body = { request_id: requestId, serviceID: n.airtime, amount: naira(amount), phone: String(recipient) };
+    } else if (service === 'data') {
+      const n = networkOrFail(args.network);
+      body = { request_id: requestId, serviceID: n.data, billersCode: String(recipient), variation_code: args.planCode, amount: naira(amount), phone: String(recipient) };
+    } else if (service === 'electricity') {
+      discoOrFail(args.provider);
+      body = {
+        request_id: requestId,
+        serviceID: args.provider,
+        billersCode: String(recipient),
+        variation_code: args.meterType === 'postpaid' ? 'postpaid' : 'prepaid',
+        amount: naira(amount),
+        phone: String(args.phone || phone || ''),
+      };
+    } else if (service === 'education') {
+      const id = args.serviceId;
+      if (!EDUCATION.some((e) => e.id === id)) throw badRequest('Choose a valid exam.', 'INVALID_PROVIDER');
+      body = {
+        request_id: requestId,
+        serviceID: id,
+        variation_code: args.variationCode,
+        amount: naira(amount),
+        phone: String(args.phone || phone || ''),
+        quantity: Number(args.quantity) || 1,
+      };
+      if (id === 'jamb') body.billersCode = String(args.profileId || recipient);
+    } else {
+      throw notConnected();
+    }
+    // Errors here (timeout, network) propagate: the payment stays pending.
+    const json = await call('POST', 'pay', body);
+    const r = await interpret(json, { requestId, expectedKobo: amount });
+    if (r.status !== 'success') logDecline(body.serviceID, json, body, 'plan');
+    return r;
+  }
+
   async function purchase(args) {
     if (args.service === 'international') return purchaseInternational(args);
+    if (args.service === 'insurance') return buyInsurance(args);
+    if (['airtime', 'data', 'electricity', 'education'].includes(args.service)) return payBill(args);
     const { service, requestId, recipient, amount, provider, action, planCode, months = 1, phone } = args;
     if (service !== 'cable') throw notConnected();
     const tv = tvOrFail(provider);
@@ -489,15 +759,11 @@ function createVtpass({
     return { ok: h.ok, message: h.ok ? `Your VTpass ${environment} keys work.` : h.message };
   }
 
-  const fail = async () => {
-    throw notConnected();
-  };
-
   return {
     name: 'vtpass',
     environment,
     isConfigured: () => configured,
-    services: ['cable', 'international'],
+    services: ['airtime', 'data', 'cable', 'electricity', 'education', 'insurance', 'international'],
     cableProviders: async () => Object.entries(TV).map(([id, t]) => ({ id, name: t.name })),
     cablePlans,
     verifySmartcard,
@@ -506,15 +772,15 @@ function createVtpass({
     balance,
     health,
     testCredentials,
-    networks: fail,
-    dataPlans: fail,
-    discos: fail,
-    verifyMeter: fail,
-    educationProducts: fail,
-    verifyEducationProfile: fail,
-    insuranceOptions: fail,
-    insuranceModels: fail,
-    insuranceLgas: fail,
+    networks,
+    dataPlans,
+    discos,
+    verifyMeter,
+    educationProducts,
+    verifyEducationProfile,
+    insuranceOptions,
+    insuranceModels,
+    insuranceLgas,
     intlCountries,
     intlProductTypes,
     intlOperators,
