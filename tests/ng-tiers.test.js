@@ -18,13 +18,13 @@ describe('Nigeria tiers', () => {
     // Daily spend ₦20,000.
     r = await api().post('/api/services/airtime').set(auth(u.token)).send({ network: 'mtn', phone: '08031234567', amount: 25000, pin: u.pin });
     expect(r.status).toBe(400);
-    expect(r.body.error.code).toBe('TIER_DAILY_LIMIT');
+    expect(r.body.code).toBe('TIER_DAILY_LIMIT');
     r = await api().get('/api/tiers').set(auth(u.token));
     expect(r.body.data).toMatchObject({ tier: 1, currency: 'NGN' });
     expect(r.body.data.tiers[0]).toMatchObject({ daily: 20000, maxBalance: 50000 });
     await User.updateOne({ _id: u.user.id }, { $set: { tier: 2 } });
     r = await api().post('/api/services/airtime').set(auth(u.token)).send({ network: 'mtn', phone: '08031234567', amount: 25000, pin: u.pin });
-    expect(r.body.error && r.body.error.code).not.toBe('TIER_DAILY_LIMIT');
+    expect(r.body.code).not.toBe('TIER_DAILY_LIMIT');
   });
 
   test('admin sets a tier and custom limits for one user', async () => {

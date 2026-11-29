@@ -48,11 +48,12 @@ describe('sign-up and approval', () => {
     expect(t).toEqual(expect.objectContaining({ approved: false, approvalNote: 'Name does not match ID' }));
   });
 
-  test('Nigerian sign-ups wait for approval and have no tiers', async () => {
+  test('Nigerian sign-ups wait for approval and start on Tier 1', async () => {
     const s = await signUp();
     expect(s.user.isApproved).toBe(false);
-    expect(s.user.tier).toBeNull();
-    expect((await api().get('/api/tiers').set(auth(s.token))).body.code).toBe('WRONG_COUNTRY');
+    // Nigerian accounts have levels too and start on Tier 1.
+    expect(s.user.tier).toBe(1);
+    expect((await api().get('/api/tiers').set(auth(s.token))).body.data).toMatchObject({ tier: 1, currency: 'NGN' });
   });
 });
 
