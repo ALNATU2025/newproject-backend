@@ -24,6 +24,7 @@ function user(u, { admin = false } = {}) {
     isActive: u.isActive,
     isApproved: u.isApproved,
     tier: Math.min(4, Math.max(1, Number(u.tier) || 1)),
+    agentStatus: (u.agent && u.agent.status) || 'none',
     approvalNote: u.approvalNote || null,
     hasAvatar: Boolean(u.avatarUpdatedAt),
     emailVerified: u.emailVerified,

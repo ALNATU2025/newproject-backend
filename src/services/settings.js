@@ -146,6 +146,30 @@ const DEFAULTS = {
     4: { daily: null, maxBalance: null },
   },
 
+  // Agent programme. Normal users earn the standard commission; approved
+  // agents also earn [extraPercent] of every purchase at their current level
+  // and a one-off [bonus] the first time each month their purchase volume
+  // reaches a level. Levels reset on the 1st. Amounts in minor units.
+  agentProgram: {
+    enabled: true,
+    minTier: 2, // account level needed to apply
+    autoApprove: false,
+    ngLevels: [
+      { name: 'Starter', monthlyVolume: 0, extraPercent: 0.25, bonus: 0 },
+      { name: 'Bronze', monthlyVolume: 300_000 * 100, extraPercent: 0.5, bonus: 1_500 * 100 },
+      { name: 'Silver', monthlyVolume: 1_000_000 * 100, extraPercent: 0.75, bonus: 5_000 * 100 },
+      { name: 'Gold', monthlyVolume: 5_000_000 * 100, extraPercent: 1, bonus: 25_000 * 100 },
+      { name: 'Platinum', monthlyVolume: 20_000_000 * 100, extraPercent: 1.25, bonus: 100_000 * 100 },
+    ],
+    slLevels: [
+      { name: 'Starter', monthlyVolume: 0, extraPercent: 0.25, bonus: 0 },
+      { name: 'Bronze', monthlyVolume: 5_000 * 100, extraPercent: 0.5, bonus: 25 * 100 },
+      { name: 'Silver', monthlyVolume: 20_000 * 100, extraPercent: 0.75, bonus: 100 * 100 },
+      { name: 'Gold', monthlyVolume: 100_000 * 100, extraPercent: 1, bonus: 500 * 100 },
+      { name: 'Platinum', monthlyVolume: 400_000 * 100, extraPercent: 1.25, bonus: 2_000 * 100 },
+    ],
+  },
+
   // One-time data changes already done (see services/bootstrap.js).
   migrations: {},
 

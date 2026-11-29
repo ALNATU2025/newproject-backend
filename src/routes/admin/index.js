@@ -15,6 +15,7 @@ router.get('/me', (req, res) =>
 router.use('/dashboard', require('./dashboard'));
 router.use('/users', require('./users'));
 router.use('/kyc', require('./kyc'));
+router.use('/agents', require('./agents'));
 router.use('/cashwyre', require('./cashwyre'));
 router.use('/kuda', require('./kuda'));
 router.use('/transactions', require('./transactions'));

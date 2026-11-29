@@ -29,6 +29,9 @@ async function payPurchaseCommission(txn, settings) {
   txn.commission = commission;
   txn.platformRevenue = platformRevenue;
   await txn.save();
+  // Agents: extra commission and monthly target bonuses (never blocks the purchase).
+  // eslint-disable-next-line global-require
+  await require('./agents').onPurchase(txn, settings).catch((e) => console.error('Agent commission failed:', e.message));
   if (commission <= 0) return;
   const { before, after } = await wallet.credit(txn.user, commission, {
     wallet: 'commission',

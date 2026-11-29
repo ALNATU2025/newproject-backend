@@ -29,6 +29,24 @@ const userSchema = new mongoose.Schema(
     // Admin-set limits for this user only (minor units; null/absent = use
     // the tier's). Overrides the tier limits in both directions.
     tierDaily: { type: Number, default: undefined },
+    // Agent programme: agents earn extra commission on purchases and a
+    // bonus each time their monthly volume reaches a target level.
+    agent: {
+      status: { type: String, enum: ['none', 'pending', 'active', 'rejected'], default: 'none' },
+      businessName: String,
+      address: String,
+      appliedAt: Date,
+      since: Date,
+      reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      rejectionReason: String,
+    },
+    // This month's agent volume (minor units) and target levels already paid.
+    agentMonth: {
+      key: String, // 'YYYY-MM' (Africa/Lagos)
+      volume: { type: Number, default: 0 },
+      earned: { type: Number, default: 0 },
+      paidLevels: { type: [Number], default: undefined },
+    },
     tierMaxBalance: { type: Number, default: undefined },
     // Why an admin turned the account down (sign-up review).
     approvalNote: { type: String, default: null },

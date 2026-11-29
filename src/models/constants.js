@@ -77,6 +77,7 @@ const TXN_TYPES = [
   'commission', // earned (commission wallet)
   'commission_withdrawal', // moved from commission to main wallet
   'referral_bonus', // commission wallet
+  'agent_bonus', // agent extra commission + monthly target bonuses (commission wallet)
   'refund',
   'admin_credit',
   'admin_debit',

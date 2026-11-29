@@ -138,6 +138,7 @@ function createApp() {
   app.use('/api/support', require('./routes/support'));
   app.use('/api/kyc', require('./routes/kyc'));
   app.use('/api/tiers', require('./routes/tiers'));
+  app.use('/api/agent', require('./routes/agent'));
   app.use('/api/payouts', require('./routes/payouts'));
   app.use('/api/cards', require('./routes/cards'));
   app.use('/api/webhooks', require('./routes/webhooks'));
