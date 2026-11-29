@@ -136,6 +136,19 @@ const DEFAULTS = {
     4: { daily: null, maxBalance: null },
   },
 
+  // Nigeria account levels (kobo; null = no limit). New accounts start on
+  // Tier 1 so they can transact a little until they upgrade. Editable in
+  // Admin → Settings; an admin can also give one user custom limits.
+  ngTiers: {
+    1: { daily: 20_000 * 100, maxBalance: 50_000 * 100 },
+    2: { daily: 200_000 * 100, maxBalance: 500_000 * 100 },
+    3: { daily: 1_000_000 * 100, maxBalance: 5_000_000 * 100 },
+    4: { daily: null, maxBalance: null },
+  },
+
+  // One-time data changes already done (see services/bootstrap.js).
+  migrations: {},
+
   // What admins hear about by push and webhook (alerts always go out).
   adminNotify: {
     transactions: true, // every credit and debit

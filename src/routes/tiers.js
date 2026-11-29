@@ -1,4 +1,4 @@
-// Sierra Leone account levels: see the limits and ask for an upgrade.
+// Account levels (Nigeria and Sierra Leone): see the limits and ask for an upgrade.
 //   GET  /api/tiers           current tier, limits, usage, requests
 //   POST /api/tiers/upgrade   { tier: 2|3|4, ...details, files }
 // An admin reviews each request (Admin → KYC Review).
@@ -15,9 +15,6 @@ const { notify } = require('../services/notify');
 
 const router = express.Router();
 router.use(requireAuth);
-router.use((req, res, next) =>
-  next(req.user.country === 'SL' ? undefined : forbidden('Account levels are for Sierra Leone accounts.', 'WRONG_COUNTRY')),
-);
 
 const MAX_IMAGE = 3_000_000; // base64 characters (~2.2 MB)
 const image = z
@@ -26,7 +23,7 @@ const image = z
   .transform((v) => v.replace(/^data:[^;]+;base64,/, ''))
   .refine((v) => /^[A-Za-z0-9+/=\s]+$/.test(v) && v.length > 100, 'Add a clear photo');
 
-const DOC_TYPES = { nin: 'NIN', national_id: 'National ID card', passport: 'Passport', voters_card: "Voter's card", drivers_licence: "Driver's licence" };
+const DOC_TYPES = { nin: 'NIN', bvn: 'BVN', national_id: 'National ID card', passport: 'Passport', voters_card: "Voter's card", drivers_licence: "Driver's licence" };
 
 const upgradeBody = z.discriminatedUnion('tier', [
   z.object({
@@ -73,7 +70,7 @@ router.get(
       tiers.spentToday(req.user._id),
     ]);
     const tier = tiers.tierOf(req.user);
-    const limits = tiers.tierLimits(settings, tier);
+    const limits = tiers.tierLimits(settings, tier, req.user);
     ok(res, {
       ...tiers.describe(req.user, settings),
       approvalNote: req.user.approvalNote || null,

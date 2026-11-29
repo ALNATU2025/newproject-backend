@@ -23,7 +23,7 @@ function user(u, { admin = false } = {}) {
     permissions: u.role === 'user' ? [] : permissionsFor(u.role),
     isActive: u.isActive,
     isApproved: u.isApproved,
-    tier: u.country === 'SL' ? Math.min(4, Math.max(1, Number(u.tier) || 1)) : null,
+    tier: Math.min(4, Math.max(1, Number(u.tier) || 1)),
     approvalNote: u.approvalNote || null,
     hasAvatar: Boolean(u.avatarUpdatedAt),
     emailVerified: u.emailVerified,

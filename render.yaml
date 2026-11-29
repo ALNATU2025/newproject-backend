@@ -28,8 +28,8 @@ services:
         value: none
       - key: VTPASS_ENV           # sandbox first, then live
         value: sandbox
-      - key: VTPASS_SERVICES
-        value: cable,international
+      - key: VTPASS_SERVICES        # "all" = airtime, data, TV, electricity, exams, insurance, international
+        value: all
       - key: VTPASS_API_KEY
         sync: false
       - key: VTPASS_PUBLIC_KEY

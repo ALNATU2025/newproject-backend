@@ -59,6 +59,8 @@ router.post(
       user.dedicatedAccount = account;
       user.kyc.status = 'verified';
       user.kyc.verifiedAt = new Date();
+      // A verified BVN / NIN counts as the Tier 2 ID check.
+      if ((user.tier || 1) < 2) user.tier = 2;
       await user.save();
       await notify(user._id, {
         title: 'Funding account ready',

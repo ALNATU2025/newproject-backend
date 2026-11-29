@@ -48,6 +48,8 @@ function publicSettings(s) {
     // Sierra Leone account levels (Leones; null = no limit)
     slTiers: Object.fromEntries(
       Object.entries(s.slTiers || {}).map(([t, v]) => [t, { daily: nairaOrNull(v.daily), maxBalance: nairaOrNull(v.maxBalance) }]),
+    ngTiers: Object.fromEntries(
+      Object.entries(s.ngTiers || {}).map(([t, v]) => [t, { daily: nairaOrNull(v.daily), maxBalance: nairaOrNull(v.maxBalance) }]),
     ),
     adminNotify: s.adminNotify,
     slInternational: s.slInternational,
@@ -99,6 +101,15 @@ router.patch(
         })
         .optional(),
       slTiers: z
+        .record(
+          z.enum(['1', '2', '3', '4']),
+          z.object({
+            daily: z.coerce.number().min(0).nullable().optional(),
+            maxBalance: z.coerce.number().min(0).nullable().optional(),
+          }),
+        )
+        .optional(),
+      ngTiers: z
         .record(
           z.enum(['1', '2', '3', '4']),
           z.object({
@@ -178,6 +189,14 @@ router.patch(
         patch.slTiers[t] = {};
         if (v.daily !== undefined) patch.slTiers[t].daily = koboOrNull(v.daily);
         if (v.maxBalance !== undefined) patch.slTiers[t].maxBalance = koboOrNull(v.maxBalance);
+      }
+    }
+    if (b.ngTiers) {
+      patch.ngTiers = {};
+      for (const [t, v] of Object.entries(b.ngTiers)) {
+        patch.ngTiers[t] = {};
+        if (v.daily !== undefined) patch.ngTiers[t].daily = koboOrNull(v.daily);
+        if (v.maxBalance !== undefined) patch.ngTiers[t].maxBalance = koboOrNull(v.maxBalance);
       }
     }
     if (b.adminNotify) patch.adminNotify = b.adminNotify;

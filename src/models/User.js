@@ -23,9 +23,13 @@ const userSchema = new mongoose.Schema(
     // Accounts made before countries existed are Nigerian.
     country: { type: String, enum: COUNTRY_CODES, default: 'NG', index: true },
 
-    // Sierra Leone account level (1–4): sets the daily limit and maximum
-    // balance. Raised by an admin after reviewing the customer's documents.
+    // Account level (1–4), Nigeria and Sierra Leone: sets the daily limit
+    // and maximum balance. Raised by an admin after reviewing documents.
     tier: { type: Number, min: 1, max: 4, default: 1 },
+    // Admin-set limits for this user only (minor units; null/absent = use
+    // the tier's). Overrides the tier limits in both directions.
+    tierDaily: { type: Number, default: undefined },
+    tierMaxBalance: { type: Number, default: undefined },
     // Why an admin turned the account down (sign-up review).
     approvalNote: { type: String, default: null },
     // Count of limit blocks per day (to spot probing).

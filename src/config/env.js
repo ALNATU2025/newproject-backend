@@ -179,7 +179,10 @@ const env = {
     publicKey: process.env.VTPASS_PUBLIC_KEY || '',
     secretKey: process.env.VTPASS_SECRET_KEY || '',
     environment: (process.env.VTPASS_ENV || 'sandbox').toLowerCase() === 'live' ? 'live' : 'sandbox',
-    services: (process.env.VTPASS_SERVICES || '')
+    // "all" = every Nigerian bill service VTpass handles.
+    services: ((process.env.VTPASS_SERVICES || '').trim().toLowerCase() === 'all'
+      ? 'airtime,data,cable,electricity,education,insurance,international'
+      : process.env.VTPASS_SERVICES || '')
       .split(',')
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean),

@@ -3,7 +3,7 @@ const { connectDb } = require('./config/db');
 const { createApp } = require('./app');
 const { billProvider } = require('./providers/bill');
 const { startPendingSweeper } = require('./services/pendingSweeper');
-const { promoteSuperAdmins } = require('./services/bootstrap');
+const { promoteSuperAdmins, grandfatherNigerianTiers } = require('./services/bootstrap');
 const { mailMethod } = require('./services/mail');
 
 async function main() {
@@ -13,6 +13,7 @@ async function main() {
     console.error('WARNING: no email service (RESEND_API_KEY or SMTP_*) — sign-up codes cannot be sent.');
   }
   await promoteSuperAdmins().catch((e) => console.error('Super admin promotion failed:', e.message));
+  await grandfatherNigerianTiers().catch((e) => console.error('Account level migration failed:', e.message));
   const app = createApp();
   const server = app.listen(env.port, () => {
     console.log(

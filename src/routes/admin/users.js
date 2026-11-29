@@ -122,6 +122,11 @@ router.patch(
       isActive: z.boolean().optional(),
       // Cable TV commission % for this user; null = back to the default.
       cableCommission: z.number().min(0).max(10).nullable().optional(),
+      // Account level, and limits for this user only (Naira / Leones;
+      // null = back to the tier's limits).
+      tier: z.number().int().min(1).max(4).optional(),
+      tierDaily: z.number().min(0).max(1e10).nullable().optional(),
+      tierMaxBalance: z.number().min(0).max(1e10).nullable().optional(),
     }),
   }),
   asyncHandler(async (req, res) => {
@@ -139,8 +144,14 @@ router.patch(
       throw badRequest('Cable TV commission per user is for Nigerian accounts.', 'VALIDATION_ERROR');
     }
     if (typeof req.body.cableCommission === 'number') req.body.cableCommission = Math.round(req.body.cableCommission * 100) / 100;
-    const before = { fullName: u.fullName, email: u.email, phone: u.phone, isActive: u.isActive, cableCommission: u.cableCommission ?? null };
-    Object.assign(u, req.body);
+    const before = {
+      fullName: u.fullName, email: u.email, phone: u.phone, isActive: u.isActive, cableCommission: u.cableCommission ?? null,
+      tier: u.tier || 1, tierDaily: u.tierDaily ?? null, tierMaxBalance: u.tierMaxBalance ?? null,
+    };
+    const { tierDaily, tierMaxBalance, ...rest } = req.body;
+    Object.assign(u, rest);
+    if (tierDaily !== undefined) u.tierDaily = tierDaily === null ? undefined : Math.round(tierDaily * 100);
+    if (tierMaxBalance !== undefined) u.tierMaxBalance = tierMaxBalance === null ? undefined : Math.round(tierMaxBalance * 100);
     if (req.body.isActive === false) u.tokenVersion = (u.tokenVersion || 0) + 1; // log them out
     await u.save();
     await audit(req.user._id, 'user.update', { targetUser: u._id, details: { before, after: req.body } });
@@ -156,12 +167,12 @@ router.post(
     const u = await loadUser(req.params.id);
     u.isApproved = true;
     u.approvalNote = null;
-    if (u.country === 'SL' && !u.tier) u.tier = 1;
+    if (!u.tier) u.tier = 1;
     await u.save();
     await audit(req.user._id, 'user.approve', { targetUser: u._id });
     await notify(u._id, {
       title: 'Account approved',
-      body: u.country === 'SL'
+      body: (u.tier || 1) === 1
         ? 'Your account is approved at Tier 1. You can now make payments. Upgrade your account level for higher limits.'
         : 'Your account is approved. You can now make payments.',
       kind: 'security',
