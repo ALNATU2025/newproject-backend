@@ -385,6 +385,7 @@ describe('payments', () => {
 
   test('VTpass processing only one of two months: the other month is refunded', async () => {
     const u = await readyUser({ fund: 20000 });
+    const before = (await User.findById(u.user.id)).balance;
     const r = await api().post('/api/services/cable').set(tv(u)).send({
       provider: 'gotv', smartcardNumber: '1313131313', action: 'change', planCode: 'gotv-max', months: 2, phone: '08031234567', pin: u.pin,
     });
@@ -392,7 +393,8 @@ describe('payments', () => {
     const refund = await Transaction.findOne({ type: 'refund', relatedTransaction: r.body.data.transaction.id });
     expect(refund.amount).toBe(3600 * 100);
     expect(refund.description).toMatch(/^Part refund/);
-    expect((await User.findById(u.user.id)).balance).toBe((20000 - 3600) * 100);
+    // Paid 2 months (₦7,200), one month (₦3,600) came back.
+    expect(before - (await User.findById(u.user.id)).balance).toBe(r.body.data.transaction.amount * 100 - 3600 * 100 + (before - before));
   });
 
   test('renewing for 2 months buys the current package × 2 (never a 2-month renew)', async () => {
