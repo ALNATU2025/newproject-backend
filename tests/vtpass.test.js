@@ -432,7 +432,6 @@ describe('payments', () => {
 // Verification only passes for 1212121212, so these use the purchase flow
 // (executePurchase) directly with the documented sandbox card numbers.
 const { executePurchase } = require('../src/services/purchase');
-const { User } = require('../src/models');
 
 async function buy(u, card) {
     const user = await User.findById(u.user.id);
