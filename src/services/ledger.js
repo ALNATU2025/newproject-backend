@@ -100,4 +100,58 @@ async function refundTransaction(txn, { amount, reason, actor = null, status = '
   return { original: claimed, refund };
 }
 
-module.exports = { refundTransaction };
+/**
+ * The provider delivered less than the customer paid (e.g. 1 of 2 months):
+ * return the difference to the wallet, take back the matching share of the
+ * commission, and tell the customer. The payment stays successful. Once only.
+ */
+async function refundShortfall(txn, deliveredMinor, { actor = null } = {}) {
+  const short = (txn.amount || 0) - (deliveredMinor || 0);
+  // Ignore rounding (under ₦50 or 1%).
+  if (!(deliveredMinor >= 0) || short <= Math.max(5000, Math.round(txn.amount * 0.01))) return null;
+  const claimed = await Transaction.findOneAndUpdate(
+    { _id: txn._id, status: 'success', refunded: { $ne: true }, 'metadata.shortfallRefund': { $exists: false } },
+    { $set: { 'metadata.shortfallRefund': { amount: short, delivered: deliveredMinor, at: new Date() } } },
+    { new: true },
+  );
+  if (!claimed) return null;
+  const { before, after } = await wallet.credit(txn.user, short);
+  if (claimed.commission > 0) {
+    const back = Math.round((claimed.commission * short) / claimed.amount);
+    if (back > 0) {
+      await User.updateOne({ _id: txn.user }, [
+        {
+          $set: {
+            commissionBalance: { $max: [0, { $subtract: ['$commissionBalance', back] }] },
+            lifetimeCommission: { $max: [0, { $subtract: ['$lifetimeCommission', back] }] },
+          },
+        },
+      ]);
+      await Transaction.updateOne({ _id: txn._id }, { $inc: { commission: -back } });
+    }
+  }
+  const refund = await Transaction.create({
+    user: txn.user,
+    reference: makeReference('RF'),
+    type: 'refund',
+    direction: 'credit',
+    amount: short,
+    status: 'success',
+    description: `Part refund · ${txn.description || txn.reference}`,
+    balanceBefore: before,
+    balanceAfter: after,
+    relatedTransaction: txn._id,
+    actor,
+    adminNote: `Provider delivered ${fmt(deliveredMinor, txn.currency)} of ${fmt(txn.amount, txn.currency)}`,
+    service: txn.service,
+  });
+  await notify(txn.user, {
+    title: 'Part of your payment refunded',
+    body: `${txn.description || txn.reference}: the provider processed ${fmt(deliveredMinor, txn.currency)} of the ${fmt(txn.amount, txn.currency)} you paid. We've returned ${fmt(short, txn.currency)} to your wallet.`,
+    kind: 'wallet',
+    data: { transactionId: String(refund._id) },
+  });
+  return refund;
+}
+
+module.exports = { refundTransaction, refundShortfall };

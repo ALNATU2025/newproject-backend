@@ -14,7 +14,7 @@ const { raiseAlert } = require('./alerts');
 const { getSettings } = require('./settings');
 const { assertServiceOpen, assertCanTransact, assertWithinLimits, fmt } = require('./limits');
 const { payPurchaseCommission } = require('./commission');
-const { refundTransaction } = require('./ledger');
+const { refundTransaction, refundShortfall } = require('./ledger');
 
 const DUPLICATE_WINDOW_MS = 60 * 1000;
 
@@ -139,6 +139,10 @@ async function executePurchase({ user, service, pin, amount, recipient, descript
       kind: 'payment',
       data: { transactionId: String(txn._id) },
     });
+    // Provider delivered less than charged (e.g. one month of two): refund the rest.
+    if (service !== 'international' && result.data && typeof result.data.deliveredKobo === 'number') {
+      await refundShortfall(await Transaction.findById(txn._id), result.data.deliveredKobo).catch((e) => console.error('Shortfall refund failed:', e.message));
+    }
   } else if (result.status === 'pending') {
     txn.status = 'pending';
     await txn.save();

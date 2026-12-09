@@ -7,7 +7,7 @@ const { setBillProvider, createRouter } = require('../src/providers/bill');
 const simulator = require('../src/providers/bill/simulator');
 const { createVtpass, parseDueDate, validityFrom } = require('../src/providers/bill/vtpass');
 const { sweepOnce } = require('../src/services/pendingSweeper');
-const { Transaction, AdminAlert } = require('../src/models');
+const { Transaction, AdminAlert, User } = require('../src/models');
 
 useDatabase('vtpass');
 
@@ -90,7 +90,7 @@ function fakeVtpass() {
       });
     }
     if (path === 'merchant-verify') {
-      if (body.billersCode !== '1212121212') {
+      if (!['1212121212', '1313131313'].includes(body.billersCode)) {
         return json(200, { code: '000', content: { error: 'This Smartcard number is invalid' } });
       }
       if (body.serviceID === 'startimes') {
@@ -125,12 +125,18 @@ function fakeVtpass() {
     }
     if (path === 'pay') {
       expect(body.request_id).toMatch(/^\d{12}[A-Z0-9]+$/);
-      const price = body.amount ?? (VARIATIONS[body.serviceID].find((v) => v.variation_code === body.variation_code) || {}).variation_amount;
-      const total = Number(price) * (body.quantity || 1);
+      const listed = (VARIATIONS[body.serviceID].find((v) => v.variation_code === body.variation_code) || {}).variation_amount;
+      // An amount tops the decoder up with that amount (VTpass docs); without
+      // one, the listed price × quantity.
+      const total = body.amount !== undefined ? Number(body.amount) : Number(listed) * (body.quantity || 1);
       switch (body.billersCode) {
         case '1212121212':
           paid.set(body.request_id, 'delivered');
           return json(200, tx('delivered', total, body.request_id));
+        case '1313131313':
+          // VTpass processing only one month whatever was asked.
+          paid.set(body.request_id, 'delivered');
+          return json(200, tx('delivered', Number(listed), body.request_id));
         case '201000000000':
           paid.set(body.request_id, 'pending');
           return json(200, { code: '099', response_description: 'TRANSACTION IS PROCESSING', content: {} });
@@ -373,7 +379,20 @@ describe('payments', () => {
     expect(r.body.data.transaction.amount).toBe(7200);
     const pay = fake.calls.find((c) => c.path === 'pay');
     expect(pay.body).toEqual(expect.objectContaining({ serviceID: 'gotv', subscription_type: 'change', variation_code: 'gotv-max', quantity: 2 }));
-    expect(pay.body.amount).toBeUndefined();
+    // The full amount for both months, so VTpass tops up the decoder with it.
+    expect(pay.body.amount).toBe(7200);
+  });
+
+  test('VTpass processing only one of two months: the other month is refunded', async () => {
+    const u = await readyUser({ fund: 20000 });
+    const r = await api().post('/api/services/cable').set(tv(u)).send({
+      provider: 'gotv', smartcardNumber: '1313131313', action: 'change', planCode: 'gotv-max', months: 2, phone: '08031234567', pin: u.pin,
+    });
+    expect(r.body.data.transaction.status).toBe('success');
+    const refund = await Transaction.findOne({ type: 'refund', relatedTransaction: r.body.data.transaction.id });
+    expect(refund.amount).toBe(3600 * 100);
+    expect(refund.description).toMatch(/^Part refund/);
+    expect((await User.findById(u.user.id)).balance).toBe((20000 - 3600) * 100);
   });
 
   test('renewing for 2 months buys the current package × 2 (never a 2-month renew)', async () => {
@@ -386,8 +405,7 @@ describe('payments', () => {
     expect(t.status).toBe('success');
     expect(t.amount).toBe(7200);
     const pay = fake.calls.find((c) => c.path === 'pay');
-    expect(pay.body).toEqual(expect.objectContaining({ serviceID: 'gotv', subscription_type: 'change', variation_code: 'gotv-max', quantity: 2 }));
-    expect(pay.body.amount).toBeUndefined();
+    expect(pay.body).toEqual(expect.objectContaining({ serviceID: 'gotv', subscription_type: 'change', variation_code: 'gotv-max', quantity: 2, amount: 7200 }));
   });
 
   test('StarTimes recharge sends only the variation code; renew and 2 months are refused', async () => {

@@ -221,6 +221,8 @@ function createVtpass({
       totalAmount: t.total_amount ?? null,
     };
     const data = { providerRaw: raw };
+    // What VTpass says it delivered (kobo), to catch shortfalls.
+    if (raw.amount !== null && raw.amount !== undefined && !Number.isNaN(Number(raw.amount))) data.deliveredKobo = kobo(raw.amount);
     if (json.purchased_code) data.token = String(json.purchased_code).replace(/^\s*(token|pin)\s*:\s*/i, '').trim();
     if (json.mainToken) data.token = String(json.mainToken).trim();
     const units = json.units ?? json.Units ?? json.mainTokenUnits;
@@ -249,8 +251,10 @@ function createVtpass({
         if (expectedKobo && raw.amount !== null && Math.abs(kobo(raw.amount) - expectedKobo) > N) {
           await alert(
             kobo(raw.amount) < expectedKobo ? 'critical' : 'warning',
-            kobo(raw.amount) < expectedKobo ? 'VTpass delivered less than we charged — refund the difference' : 'VTpass amount differs',
-            `${requestId}: we charged ₦${naira(expectedKobo)} but VTpass recorded ₦${raw.amount}.`,
+            kobo(raw.amount) < expectedKobo ? 'VTpass delivered less than we charged — difference refunded' : 'VTpass amount differs',
+            kobo(raw.amount) < expectedKobo
+              ? `${requestId}: we charged ₦${naira(expectedKobo)} but VTpass recorded ₦${raw.amount}. The difference is refunded to the customer automatically.`
+              : `${requestId}: we charged ₦${naira(expectedKobo)} but VTpass recorded ₦${raw.amount}.`,
           );
         }
         return result('success', 'Delivered');
@@ -719,6 +723,10 @@ function createVtpass({
       if (tv.change && provider !== 'startimes') {
         body.subscription_type = 'change';
         body.quantity = Number(months) || 1;
+        // Without an amount VTpass charges one month (the bouquet price) and
+        // ignores quantity. With it, VTpass "will topup decoder with the
+        // amount" (VTpass docs), so several months are paid for.
+        body.amount = naira(amount);
       }
     }
     // Errors here (timeout, network) propagate: the payment stays pending.

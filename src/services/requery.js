@@ -5,7 +5,7 @@ const { BILL_SERVICES } = require('../models/constants');
 const { billProvider } = require('../providers/bill');
 const { getSettings } = require('./settings');
 const { payPurchaseCommission } = require('./commission');
-const { refundTransaction } = require('./ledger');
+const { refundTransaction, refundShortfall } = require('./ledger');
 const { notify } = require('./notify');
 const { fmt } = require('./limits');
 
@@ -31,6 +31,7 @@ async function requeryTransaction(t, { actor = null } = {}) {
           status: 'success',
           providerReference: r.providerReference || t.providerReference,
           ...(r.data && r.data.providerRaw ? { 'metadata.providerRaw': r.data.providerRaw } : {}),
+          ...(r.data && typeof r.data.deliveredKobo === 'number' ? { 'metadata.deliveredKobo': r.data.deliveredKobo } : {}),
         },
       },
       { new: true },
@@ -43,6 +44,9 @@ async function requeryTransaction(t, { actor = null } = {}) {
         kind: 'payment',
         data: { transactionId: String(claimed._id) },
       });
+      if (claimed.type !== 'international' && r.data && typeof r.data.deliveredKobo === 'number') {
+        await refundShortfall(await Transaction.findById(claimed._id), r.data.deliveredKobo, { actor }).catch((e) => console.error('Shortfall refund failed:', e.message));
+      }
     }
   } else if (r.status === 'failed') {
     const fresh = await Transaction.findById(t._id);
