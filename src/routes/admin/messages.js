@@ -1,6 +1,6 @@
 // Broadcast notifications to users, and the admin alerts feed.
 const express = require('express');
-const { User, Notification, Broadcast, AdminAlert } = require('../../models');
+const { User, Broadcast, AdminAlert } = require('../../models');
 const { ALERT_TYPES } = require('../../models/constants');
 const { requirePermission } = require('../../middleware/auth');
 const { validate, z, fields } = require('../../middleware/validate');
@@ -10,40 +10,6 @@ const { audit } = require('../../services/alerts');
 const serialize = require('../../serializers');
 
 const router = express.Router();
-
-/** Emails a broadcast one by one, gently (email providers limit the rate). */
-async function emailEveryone(people, title, message) {
-  // eslint-disable-next-line global-require
-  const { sendMail } = require('../../services/mail');
-  const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-  for (const p of people) {
-    const first = String(p.fullName || '').split(/\s+/)[0] || 'there';
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      await sendMail({
-        to: p.email,
-        subject: title,
-        text: `Hi ${first},\n\n${message}\n\nThe Dalabapay team`,
-        html: `<p>Hi ${esc(first)},</p><p>${esc(message).replace(/\n/g, '<br>')}</p><p>The Dalabapay team</p>`,
-      });
-    } catch (e) {
-      console.warn('[broadcast email]', p.email, e.message);
-    }
-    // eslint-disable-next-line no-await-in-loop
-    if (process.env.NODE_ENV !== 'test') await new Promise((r) => setTimeout(r, 600));
-  }
-}
-
-const KIND_FOR_TYPE = {
-  announcement: 'general',
-  promotional: 'promo',
-  alert: 'security',
-  transaction: 'payment',
-  commission: 'commission',
-  referral: 'referral',
-  welcome: 'general',
-  custom: 'general',
-};
 
 // ── Broadcasts ─────────────────────────────────────────────
 
@@ -90,39 +56,10 @@ router.post(
   }),
   asyncHandler(async (req, res) => {
     const { title, message, type, audience, userIds, email } = req.body;
-    let ids;
-    if (audience === 'all') {
-      ids = await User.find({ isActive: true }).distinct('_id');
-    } else {
-      if (!userIds || !userIds.length) throw badRequest('No users selected.', 'NO_RECIPIENTS');
-      ids = await User.find({ _id: { $in: userIds } }).distinct('_id');
-    }
-    const broadcast = await Broadcast.create({
-      sender: req.user._id,
-      title,
-      message,
-      type,
-      audience,
-      recipients: ids.length,
-    });
-    const kind = KIND_FOR_TYPE[type];
-    for (let i = 0; i < ids.length; i += 1000) {
-      // eslint-disable-next-line no-await-in-loop
-      await Notification.insertMany(
-        ids.slice(i, i + 1000).map((user) => ({ user, title, body: message, kind, broadcast: broadcast._id })),
-        { ordered: false },
-      );
-    }
-    // eslint-disable-next-line global-require
-    require('../../services/push').pushToUsers(ids, { title, body: message, data: { kind, broadcastId: String(broadcast._id) } }).catch(() => {});
-    let emailing = 0;
-    if (email) {
-      const people = await User.find({ _id: { $in: ids }, email: { $nin: [null, ''] } }).select('email fullName').lean();
-      emailing = people.length;
-      emailEveryone(people, title, message).catch((e) => console.error('[broadcast email]', e.message));
-    }
-    await audit(req.user._id, 'notification.broadcast', { details: { title, audience, recipients: ids.length, emailing } });
-    ok(res, { sent: ids.length, emailing, broadcastId: String(broadcast._id) }, 201);
+    if (audience === 'selected' && (!userIds || !userIds.length)) throw badRequest('No users selected.', 'NO_RECIPIENTS');
+    const r = await sendBroadcast({ sender: req.user._id, title, message, type, audience, userIds, email });
+    await audit(req.user._id, 'notification.broadcast', { details: { title, audience, recipients: r.sent, emailing: r.emailing } });
+    ok(res, r, 201);
   }),
 );
 

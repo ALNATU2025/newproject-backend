@@ -102,12 +102,44 @@ const Broadcast = mongoose.model(
   'Broadcast',
   new Schema(
     {
-      sender: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+      // Empty for scheduled notifications sent automatically.
+      sender: { type: Schema.Types.ObjectId, ref: 'User' },
+      scheduled: { type: Schema.Types.ObjectId, ref: 'ScheduledBroadcast' },
       title: { type: String, required: true },
       message: { type: String, required: true },
       type: { type: String, default: 'announcement' },
       audience: { type: String, enum: ['all', 'selected'], required: true },
       recipients: { type: Number, default: 0 },
+    },
+    { timestamps: true },
+  ),
+);
+
+/**
+ * A notification written once and sent automatically at a set time (daily,
+ * on chosen weekdays, or once). See services/scheduledBroadcasts.js.
+ */
+const ScheduledBroadcast = mongoose.model(
+  'ScheduledBroadcast',
+  new Schema(
+    {
+      title: { type: String, required: true },
+      message: { type: String, required: true },
+      type: { type: String, default: 'announcement' },
+      // all | ng | sl | agents
+      audience: { type: String, default: 'all' },
+      email: { type: Boolean, default: false },
+      time: { type: String, required: true }, // 'HH:MM'
+      timezone: { type: String, default: 'Africa/Lagos' },
+      repeat: { type: String, enum: ['daily', 'weekdays', 'days', 'once'], default: 'daily' },
+      days: { type: [Number], default: undefined }, // 0 = Sunday … 6 = Saturday
+      date: { type: String, default: null }, // 'YYYY-MM-DD' for once
+      active: { type: Boolean, default: true },
+      lastRunKey: { type: String, default: null }, // local date of the last send
+      lastSentAt: { type: Date, default: null },
+      lastRecipients: { type: Number, default: 0 },
+      sentCount: { type: Number, default: 0 },
+      createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
     },
     { timestamps: true },
   ),
@@ -224,5 +256,6 @@ module.exports = {
   AdminAlert,
   AuditLog,
   Broadcast,
+  ScheduledBroadcast,
   Setting,
 };

@@ -3,6 +3,7 @@ const { connectDb } = require('./config/db');
 const { createApp } = require('./app');
 const { billProvider } = require('./providers/bill');
 const { startPendingSweeper } = require('./services/pendingSweeper');
+const { startScheduledBroadcasts } = require('./services/scheduledBroadcasts');
 const { promoteSuperAdmins, grandfatherNigerianTiers, refundPastShortfalls } = require('./services/bootstrap');
 const { mailMethod } = require('./services/mail');
 
@@ -22,6 +23,7 @@ async function main() {
     );
   });
   startPendingSweeper();
+  startScheduledBroadcasts();
   const shutdown = (signal) => {
     console.log(`${signal} received, shutting down…`);
     server.close(() => process.exit(0));
