@@ -114,6 +114,11 @@ function createApp() {
     };
   };
   app.get('/', (req, res) => res.json({ success: true, data: { name: 'Dalabapay API', ...status() } }));
+  // Logo for emails (mail apps load it from here).
+  app.get('/email/logo.png', (req, res) => {
+    res.set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' });
+    res.sendFile(require('path').join(__dirname, 'email', 'logo.png'));
+  });
   app.head('/', (req, res) => res.status(200).end());
   app.get('/health', (req, res) =>
     res.json({

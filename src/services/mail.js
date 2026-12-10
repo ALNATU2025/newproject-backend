@@ -99,17 +99,27 @@ async function sendMail({ to, subject, text, html }) {
 }
 
 function codeEmail(code, purpose) {
-  const what = {
-    register: 'verify your email address',
-    reset_password: 'reset your password',
-    reset_pin: 'reset your payment PIN',
-    new_device: 'confirm it\'s you signing in to Dalabapay on a new device',
-  }[purpose];
+  // eslint-disable-next-line global-require
+  const { brandedEmail, textFooter } = require('../email/template');
+  const info = {
+    register: { title: 'Verify your email', what: 'verify your email address' },
+    reset_password: { title: 'Reset your password', what: 'reset your password' },
+    reset_pin: { title: 'Reset your PIN', what: 'reset your payment PIN' },
+    new_device: { title: 'New device sign-in', what: 'confirm it\'s you signing in to Dalabapay on a new device' },
+  }[purpose] || { title: 'Your Dalabapay code', what: 'continue' };
+  const warning = purpose === 'new_device'
+    ? 'If this wasn\'t you, don\'t share the code. Change your password now, because someone knows it.'
+    : 'Never share this code with anyone, not even Dalabapay staff. If you didn\'t ask for it, you can ignore this email.';
   return {
     subject: `Your Dalabapay code: ${code}`,
-    text: purpose === 'new_device'
-      ? `Use ${code} to ${what}. The code expires in 10 minutes.\n\nIf this wasn't you, don't share the code: change your password now, because someone knows it.`
-      : `Use ${code} to ${what}. The code expires in 10 minutes.\n\nIf you didn't request this, you can ignore this email.`,
+    text: `Use ${code} to ${info.what}. The code expires in 10 minutes.\n\n${warning}${textFooter}`,
+    html: brandedEmail({
+      title: info.title,
+      preheader: `Your code is ${code}. It expires in 10 minutes.`,
+      text: `Use the code below to ${info.what}.`,
+      code,
+      warning,
+    }),
   };
 }
 

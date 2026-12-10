@@ -36,9 +36,9 @@ async function issueCode(email, purpose, payload = null, { skipWait = false } = 
     },
     { upsert: true, new: true },
   );
-  const { subject, text } = codeEmail(code, purpose);
+  const { subject, text, html } = codeEmail(code, purpose);
   try {
-    await sendMail({ to: email, subject, text });
+    await sendMail({ to: email, subject, text, html });
   } catch (err) {
     // Not sent: put things back so the person can try again straight away.
     if (existing) {

@@ -7,7 +7,8 @@ const { User, Notification, Broadcast } = require('../models');
 async function emailEveryone(people, title, message) {
   // eslint-disable-next-line global-require
   const { sendMail } = require('./mail');
-  const esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  // eslint-disable-next-line global-require
+  const { brandedEmail, textFooter } = require('../email/template');
   for (const p of people) {
     const first = String(p.fullName || '').split(/\s+/)[0] || 'there';
     try {
@@ -15,8 +16,8 @@ async function emailEveryone(people, title, message) {
       await sendMail({
         to: p.email,
         subject: title,
-        text: `Hi ${first},\n\n${message}\n\nThe Dalabapay team`,
-        html: `<p>Hi ${esc(first)},</p><p>${esc(message).replace(/\n/g, '<br>')}</p><p>The Dalabapay team</p>`,
+        text: `Hi ${first},\n\n${message}${textFooter}`,
+        html: brandedEmail({ title, preheader: message.slice(0, 90), greeting: `Hi ${first},`, text: message }),
       });
     } catch (e) {
       console.warn('[broadcast email]', p.email, e.message);
