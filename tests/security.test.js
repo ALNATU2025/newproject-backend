@@ -54,3 +54,38 @@ test('secret tokens are hidden in request logs', () => {
   expect(safeUrl({ originalUrl: '/api/funding-actions/eyJhbGci.x.y' })).toBe('/api/funding-actions/[hidden]');
   expect(safeUrl({ originalUrl: '/api/x?token=abc&b=1' })).toBe('/api/x?token=[hidden]&b=1');
 });
+
+test('the password lock is saved on the account, so a restart does not clear it', async () => {
+  const { User } = require('../src/models'); // eslint-disable-line global-require
+  const s = await signUp({});
+  for (let i = 0; i < 10; i++) {
+    // eslint-disable-next-line no-await-in-loop
+    await api().post('/api/auth/login').send({ identifier: s.email, password: 'WrongPass999' });
+  }
+  const u = await User.findOne({ email: s.email }).lean();
+  expect(u.loginFailedAttempts).toBe(10);
+  expect(new Date(u.loginLockedUntil).getTime()).toBeGreaterThan(Date.now() + 14 * 60 * 1000);
+});
+
+test('each PIN lock in a row lasts longer: 30 minutes, 2 hours, 24 hours', async () => {
+  const { User } = require('../src/models'); // eslint-disable-line global-require
+  const { verifyPin, LOCK_STEPS_MS } = require('../src/services/pin'); // eslint-disable-line global-require
+  const u = await readyUser({});
+  const id = u.user.id;
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 5; i++) {
+      // eslint-disable-next-line no-await-in-loop
+      await expect(verifyPin(id, '000001')).rejects.toBeTruthy();
+    }
+    // eslint-disable-next-line no-await-in-loop
+    const after = await User.findById(id).lean();
+    expect(after.pinLockCount).toBe(round + 1);
+    const left = new Date(after.pinLockedUntil).getTime() - Date.now();
+    expect(left).toBeGreaterThan(LOCK_STEPS_MS[round] - 60000);
+    expect(left).toBeLessThanOrEqual(LOCK_STEPS_MS[round]);
+    // eslint-disable-next-line no-await-in-loop
+    await User.updateOne({ _id: id }, { $set: { pinLockedUntil: null } }); // time passes
+  }
+  await verifyPin(id, u.pin);
+  expect((await User.findById(id).lean()).pinLockCount).toBe(0);
+});

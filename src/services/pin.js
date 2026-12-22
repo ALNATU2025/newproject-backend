@@ -5,7 +5,10 @@ const { badRequest, locked, forbidden } = require('../utils/errors');
 const { raiseAlert } = require('./alerts');
 
 const MAX_ATTEMPTS = 5;
-const LOCK_MS = 30 * 60 * 1000;
+// Each lock in a row lasts longer: 30 minutes, 2 hours, then 24 hours.
+const LOCK_STEPS_MS = [30 * 60 * 1000, 2 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
+const lockFor = (n) => LOCK_STEPS_MS[Math.min(n, LOCK_STEPS_MS.length) - 1];
+const humanMs = (ms) => (ms >= 3600000 ? `${ms / 3600000} hour${ms === 3600000 ? '' : 's'}` : `${ms / 60000} minutes`);
 
 const WEAK = new Set(['123456', '654321', '000000', '111111', '222222', '333333', '444444',
   '555555', '666666', '777777', '888888', '999999', '121212', '112233', '123123']);
@@ -19,7 +22,7 @@ async function setPin(userId, pin) {
   const pinHash = await bcrypt.hash(pin, 10);
   await User.updateOne(
     { _id: userId },
-    { $set: { pinHash, pinSet: true, pinFailedAttempts: 0, pinLockedUntil: null } },
+    { $set: { pinHash, pinSet: true, pinFailedAttempts: 0, pinLockedUntil: null, pinLockCount: 0 } },
   );
 }
 
@@ -39,25 +42,27 @@ async function verifyPin(userId, pin) {
   }
   const match = await bcrypt.compare(String(pin || ''), user.pinHash);
   if (match) {
-    if (user.pinFailedAttempts || user.pinLockedUntil) {
-      await User.updateOne({ _id: userId }, { $set: { pinFailedAttempts: 0, pinLockedUntil: null } });
+    if (user.pinFailedAttempts || user.pinLockedUntil || user.pinLockCount) {
+      await User.updateOne({ _id: userId }, { $set: { pinFailedAttempts: 0, pinLockedUntil: null, pinLockCount: 0 } });
     }
     return true;
   }
   const attempts = (user.pinFailedAttempts || 0) + 1;
   if (attempts >= MAX_ATTEMPTS) {
+    const count = (user.pinLockCount || 0) + 1;
+    const ms = lockFor(count);
     await User.updateOne(
       { _id: userId },
-      { $set: { pinFailedAttempts: 0, pinLockedUntil: new Date(Date.now() + LOCK_MS) } },
+      { $set: { pinFailedAttempts: 0, pinLockedUntil: new Date(Date.now() + ms), pinLockCount: count } },
     );
     await raiseAlert({
       type: 'suspicious',
       severity: 'critical',
-      title: 'PIN locked',
-      body: `${MAX_ATTEMPTS} wrong PIN attempts on ${user.fullName}'s account. PIN locked for 30 minutes.`,
+      title: count > 1 ? `PIN locked again (${count} times)` : 'PIN locked',
+      body: `${MAX_ATTEMPTS} wrong PIN attempts on ${user.fullName}'s account. PIN locked for ${humanMs(ms)}.`,
       user: user._id,
     });
-    throw locked('Too many wrong PINs. Your PIN is locked for 30 minutes.', 'PIN_LOCKED');
+    throw locked(`Too many wrong PINs. Your PIN is locked for ${humanMs(ms)}.`, 'PIN_LOCKED');
   }
   await User.updateOne({ _id: userId }, { $set: { pinFailedAttempts: attempts } });
   const left = MAX_ATTEMPTS - attempts;
@@ -65,15 +70,15 @@ async function verifyPin(userId, pin) {
 }
 
 async function unlockPin(userId) {
-  await User.updateOne({ _id: userId }, { $set: { pinFailedAttempts: 0, pinLockedUntil: null } });
+  await User.updateOne({ _id: userId }, { $set: { pinFailedAttempts: 0, pinLockedUntil: null, pinLockCount: 0 } });
 }
 
 /** Clears the PIN so the user must create a new one. */
 async function clearPin(userId) {
   await User.updateOne(
     { _id: userId },
-    { $set: { pinHash: null, pinSet: false, pinFailedAttempts: 0, pinLockedUntil: null } },
+    { $set: { pinHash: null, pinSet: false, pinFailedAttempts: 0, pinLockedUntil: null, pinLockCount: 0 } },
   );
 }
 
-module.exports = { setPin, verifyPin, unlockPin, clearPin, assertStrongPin };
+module.exports = { LOCK_STEPS_MS, setPin, verifyPin, unlockPin, clearPin, assertStrongPin };

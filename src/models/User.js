@@ -67,6 +67,14 @@ const userSchema = new mongoose.Schema(
     pinSet: { type: Boolean, default: false },
     pinFailedAttempts: { type: Number, default: 0 },
     pinLockedUntil: { type: Date, default: null },
+    // How many times the PIN has been locked in a row (each lock lasts longer).
+    pinLockCount: { type: Number, default: 0 },
+
+    // Wrong passwords: kept in the database so a server restart doesn't
+    // reset the count for someone guessing.
+    loginFailedAttempts: { type: Number, default: 0 },
+    loginFailedSince: { type: Date, default: null },
+    loginLockedUntil: { type: Date, default: null },
 
     // Wallets in kobo. Never go below 0 (enforced by conditional updates).
     balance: { type: Number, default: 0, min: 0 },

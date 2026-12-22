@@ -156,40 +156,39 @@ router.post(
 
 // Several wrong passwords for one account in a short time look like
 // someone guessing: tell the admins (once per burst).
-const failedLogins = new Map(); // userId → { count, first }
-const lockedUntil = new Map(); // userId → time the lock ends
 const LOCK_AFTER = 10;
 const LOCK_MS = 15 * 60 * 1000;
+const WINDOW_MS = 15 * 60 * 1000;
 
+// Stored on the user, so a server restart doesn't reset the count.
 function assertNotLocked(user) {
-  const key = String(user._id);
-  const until = lockedUntil.get(key);
-  if (!until) return;
-  if (Date.now() >= until) {
-    lockedUntil.delete(key);
-    failedLogins.delete(key);
-    return;
-  }
+  const until = user.loginLockedUntil ? new Date(user.loginLockedUntil).getTime() : 0;
+  if (!until || Date.now() >= until) return;
   const mins = Math.ceil((until - Date.now()) / 60000);
   throw new AppError(429, `Too many wrong passwords. Login is locked for ${mins} more minute${mins === 1 ? '' : 's'}, or reset your password.`, 'ACCOUNT_LOCKED');
 }
+async function clearFailedLogins(user) {
+  if (!user.loginFailedAttempts && !user.loginLockedUntil) return;
+  await User.updateOne({ _id: user._id }, { $set: { loginFailedAttempts: 0, loginFailedSince: null, loginLockedUntil: null } });
+}
 async function noteFailedLogin(user, ip) {
-  const key = String(user._id);
   const now = Date.now();
-  const f = failedLogins.get(key);
-  const entry = f && now - f.first < 15 * 60 * 1000 ? { ...f, count: f.count + 1 } : { count: 1, first: now };
-  failedLogins.set(key, entry);
-  if (failedLogins.size > 10000) failedLogins.clear();
+  const since = user.loginFailedSince ? new Date(user.loginFailedSince).getTime() : 0;
+  const fresh = !since || now - since >= WINDOW_MS || (user.loginLockedUntil && now >= new Date(user.loginLockedUntil).getTime());
+  const count = fresh ? 1 : (user.loginFailedAttempts || 0) + 1;
+  const set = { loginFailedAttempts: count, loginFailedSince: fresh ? new Date(now) : user.loginFailedSince };
   // 10 wrong passwords in 15 minutes: the account is locked for 15 minutes.
-  if (entry.count >= LOCK_AFTER && !lockedUntil.has(key)) {
-    lockedUntil.set(key, now + LOCK_MS);
+  const lockNow = count >= LOCK_AFTER;
+  if (lockNow) set.loginLockedUntil = new Date(now + LOCK_MS);
+  await User.updateOne({ _id: user._id }, { $set: set });
+  if (count === LOCK_AFTER) {
     await notify(user._id, {
       title: 'Account temporarily locked',
       body: 'Too many wrong passwords were entered for your account. Login is locked for 15 minutes. If this wasn\'t you, reset your password.',
       kind: 'security',
     });
   }
-  if (entry.count === 5) {
+  if (count === 5) {
     await raiseAlert({
       type: 'suspicious',
       severity: 'critical',
@@ -429,7 +428,7 @@ router.post(
     }
     // A device this account hasn't used before: confirm with a code sent
     // to the account's email before signing in.
-    failedLogins.delete(String(user._id)); // right password: start counting again
+    await clearFailedLogins(user); // right password: start counting again
     if (await needsVerification(user._id, req)) {
       const d = deviceFrom(req);
       if (!d) {
@@ -572,7 +571,7 @@ router.post(
     const passwordHash = await bcrypt.hash(req.body.password, 10);
     const user = await User.findOneAndUpdate(
       { email: record.email },
-      { $set: { passwordHash }, $inc: { tokenVersion: 1 } },
+      { $set: { passwordHash, loginFailedAttempts: 0, loginFailedSince: null, loginLockedUntil: null }, $inc: { tokenVersion: 1 } },
       { new: true },
     );
     if (!user) throw badRequest('Account not found.');
