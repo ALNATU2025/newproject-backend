@@ -19,6 +19,8 @@ const listQuery = z.object({
     .optional()
     .transform((v) => (v ? v.split(',').filter((t) => TXN_TYPES.includes(t)) : undefined)),
   wallet: z.enum(['main', 'commission', 'all']).optional(),
+  // Money in (credit) or money out (debit) only.
+  direction: z.enum(['credit', 'debit']).optional(),
   q: z.string().trim().max(60).optional(),
   from: z.coerce.date().optional(),
   to: z.coerce.date().optional(),
@@ -30,11 +32,12 @@ router.get(
   '/',
   validate({ query: listQuery }),
   asyncHandler(async (req, res) => {
-    const { status, type, wallet = 'main', q, from, to } = req.query;
+    const { status, type, wallet = 'main', direction, q, from, to } = req.query;
     const { page, limit, skip } = pageParams(req.query);
     const filter = { user: req.user._id };
     if (wallet !== 'all') filter.wallet = wallet;
     if (status) filter.status = status;
+    if (direction) filter.direction = direction;
     if (type && type.length) filter.type = { $in: type };
     if (from || to) {
       filter.createdAt = {};

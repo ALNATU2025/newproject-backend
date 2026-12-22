@@ -131,6 +131,11 @@ describe('transactions', () => {
     expect(all.body.data.total).toBe(2);
     const air = await api().get('/api/transactions?type=airtime').set(auth(u.token));
     expect(air.body.data.items).toHaveLength(1);
+    const ins = await api().get('/api/transactions?direction=credit').set(auth(u.token));
+    expect(ins.body.data.items.every((t) => t.direction === 'credit')).toBe(true);
+    expect(ins.body.data.total).toBe(1);
+    const outs = await api().get('/api/transactions?direction=debit').set(auth(u.token));
+    expect(outs.body.data.items[0].service).toBe('airtime');
     const q = await api().get('/api/transactions?q=MTN').set(auth(u.token));
     expect(q.body.data.items[0].service).toBe('airtime');
     const one = await api().get(`/api/transactions/${air.body.data.items[0].id}`).set(auth(u.token));
