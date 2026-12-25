@@ -498,7 +498,8 @@ async function monimeLookup(bankCode, accountNumber) {
     else if (e instanceof AppError && e.code === 'PROVIDER_DECLINED') reason = 'declined';
     else if (e && e.noAnswer) reason = 'no_answer';
     if (!env.isTest) console.warn(`[monime] name check ${bankCode}: ${reason} — ${e && e.message}`);
-    return { accountName: null, verified: false, reason, detail: String((e && e.message) || '').slice(0, 200) };
+    const detail = e && e.providerMessage ? `HTTP ${e.httpStatus}: ${e.providerMessage}` : String((e && e.message) || '').slice(0, 200);
+    return { accountName: null, verified: false, reason, detail };
   }
 }
 

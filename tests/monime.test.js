@@ -324,6 +324,7 @@ describe('Account name check (Monime provider KYC)', () => {
     const denied = (await api().post('/api/admin/monime/name-check').set(a).send({ providerId: 'm18', accountNumber: '077403403' })).body.data;
     expect(denied.reason).toBe('no_permission');
     expect(denied.explanation).toMatch(/Provider KYC/);
+    expect(denied.detail).toBe('HTTP 403: Forbidden');
     const customer = await readyUser({ country: 'SL' });
     expect((await api().post('/api/admin/monime/name-check').set(auth(customer.token)).send({ providerId: 'm18', accountNumber: '099009392' })).status).toBe(403);
   });

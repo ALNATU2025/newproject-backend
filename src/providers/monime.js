@@ -101,7 +101,10 @@ async function request(method, path, { body, idempotencyKey } = {}) {
     if (res.status === 401 || res.status === 403) {
       // Our token is wrong or missing a role: not the customer's problem.
       if (!env.isTest) console.warn('[monime] access token rejected or missing a permission — check its roles in Monime');
-      throw unavailable('Mobile money is not available right now. Please try again later.', 'PROVIDER_AUTH');
+      const denied = unavailable('Mobile money is not available right now. Please try again later.', 'PROVIDER_AUTH');
+      denied.httpStatus = res.status;
+      denied.providerMessage = String(msg).slice(0, 200); // for admins, never shown to customers
+      throw denied;
     }
     const declined = new AppError(400, typeof msg === 'string' ? msg : 'Declined by Monime', 'PROVIDER_DECLINED');
     declined.httpStatus = res.status;
