@@ -86,7 +86,7 @@ describe('Add Money with Orange Money / Afrimoney', () => {
     const t = auth(u.token);
     const opts = (await api().get('/api/wallet/fund/monime').set(t)).body.data;
     expect(opts.available).toBe(true);
-    expect(opts.providers).toEqual([{ id: 'm17', name: 'Orange Money' }, { id: 'm18', name: 'Afrimoney' }]);
+    expect(opts.providers).toEqual([{ id: 'm17', name: 'Orange Money' }, { id: 'm18', name: 'Afrimoney' }, { id: 'm13', name: 'QMoney' }]);
 
     const r = await api().post('/api/wallet/fund/monime').set(t).send({ amount: 250, providerId: 'm17', phone: '076 123 456' });
     expect(r.status).toBe(201);
@@ -161,7 +161,7 @@ describe('Transfers to Sierra Leone mobile money through Monime', () => {
     const c = (await api().get('/api/payouts/countries').set(auth(u.token))).body.data;
     expect(c.countries.find((x) => x.code === 'SL')).toEqual(expect.objectContaining({ provider: 'monime', available: true }));
     const wallets = (await api().get('/api/payouts/banks').query({ country: 'SL', type: 'mobile_money' }).set(auth(u.token))).body.data;
-    expect(wallets.map((w) => w.name)).toEqual(['Orange Money', 'Afrimoney']);
+    expect(wallets.map((w) => w.name)).toEqual(['Orange Money', 'Afrimoney', 'QMoney']);
 
     const q = await quote(u);
     expect(q.status).toBe(200);
@@ -279,4 +279,28 @@ test('token missing a permission: customer gets a friendly message', async () =>
   } finally {
     monime.setFetch(fakeMonime);
   }
+});
+
+describe('QMoney (Qcell)', () => {
+  test('offered for Add Money and Withdraw until switched off in settings', async () => {
+    const { updateSettings, clearSettingsCache } = require('../src/services/settings'); // eslint-disable-line global-require
+    const u = await readyUser({ country: 'SL' });
+    const t = auth(u.token);
+    clearPayoutCache();
+    const add = (await api().get('/api/wallet/fund/monime').set(t)).body.data;
+    expect(add.providers.map((p) => p.id)).toContain('m13');
+    const out = (await api().get('/api/payouts/banks').query({ country: 'SL', type: 'mobile_money' }).set(t)).body.data;
+    expect(out.find((w) => w.code === 'm13')).toEqual(expect.objectContaining({ name: 'QMoney', provider: 'monime' }));
+
+    await updateSettings({ monime: { qmoney: false } });
+    clearSettingsCache();
+    clearPayoutCache();
+    const add2 = (await api().get('/api/wallet/fund/monime').set(t)).body.data;
+    expect(add2.providers.map((p) => p.id)).not.toContain('m13');
+    const out2 = (await api().get('/api/payouts/banks').query({ country: 'SL', type: 'mobile_money' }).set(t)).body.data;
+    expect(out2.map((w) => w.code)).not.toContain('m13');
+    await updateSettings({ monime: { qmoney: true } });
+    clearSettingsCache();
+    clearPayoutCache();
+  });
 });

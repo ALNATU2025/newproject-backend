@@ -114,6 +114,9 @@ const DEFAULTS = {
   monime: {
     depositFeePercent: 0,
     payoutFee: 0,
+    // Offer QMoney (Qcell, Monime id m13) for Add Money and Withdraw even
+    // when Monime's live list leaves it out. Off = only what Monime lists.
+    qmoney: true,
   },
 
   slFunding: {

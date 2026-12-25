@@ -37,6 +37,25 @@ const FALLBACK_MOMOS = [
   { id: 'm18', name: 'Afrimoney' },
 ];
 
+// QMoney (Qcell) is m13 in Monime's provider list. Until Monime confirms
+// it for this account it may be missing from GET /v1/momos, so it's added
+// here; switch it off in Admin → Settings (monime.qmoney = false) if
+// Monime refuses it.
+const QMONEY = { id: 'm13', name: 'QMoney', canPay: true, canReceive: true };
+async function withQmoney(list) {
+  let on = true;
+  try {
+    // eslint-disable-next-line global-require
+    const { getSettings } = require('../services/settings');
+    on = ((await getSettings()).monime || {}).qmoney !== false;
+  } catch {
+    // settings unavailable: keep the default
+  }
+  if (!on) return list.filter((m) => m.id !== QMONEY.id);
+  if (list.some((m) => m.id === QMONEY.id || /q-?money|qcell/i.test(m.name || ''))) return list;
+  return [...list, QMONEY];
+}
+
 /** "076 123 456" / "+23276123456" / "23276123456" → "+23276123456". */
 function msisdn(phone) {
   const d = String(phone || '').replace(/\D/g, '');
@@ -91,6 +110,10 @@ async function request(method, path, { body, idempotencyKey } = {}) {
 
 /** Mobile money providers that can pay in / be paid in Sierra Leone. */
 async function momos() {
+  return withQmoney(await liveMomos());
+}
+
+async function liveMomos() {
   try {
     const r = await request('GET', '/v1/momos?country=SL');
     const list = (Array.isArray(r) ? r : r.items || r.data || []).filter((m) => m && (m.providerId || m.id));

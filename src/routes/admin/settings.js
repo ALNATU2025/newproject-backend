@@ -58,6 +58,7 @@ function publicSettings(s) {
     dstvExtraView: { enabled: s.dstvExtraView.enabled !== false, fee: toNaira(s.dstvExtraView.fee) },
     ngBankFunding: s.ngBankFunding,
     deviceCheck: { enabled: Boolean(s.deviceCheck && s.deviceCheck.enabled) },
+    monime: { qmoney: !s.monime || s.monime.qmoney !== false },
     slFunding: {
       minAmount: toNaira(s.slFunding.minAmount),
       maxAmount: toNaira(s.slFunding.maxAmount),
@@ -150,6 +151,8 @@ router.patch(
           maxCardsPerUser: z.coerce.number().int().min(1).max(10).optional(),
         })
         .optional(),
+      // QMoney (Qcell) for Sierra Leone Add Money and Withdraw through Monime.
+      monime: z.object({ qmoney: z.boolean().optional() }).optional(),
       slFunding: z
         .object({
           minAmount: z.coerce.number().min(0).optional(),
@@ -216,6 +219,11 @@ router.patch(
     }
     if (b.cashwyre) {
       patch.cashwyre = Object.fromEntries(Object.entries(b.cashwyre).filter(([, v]) => v !== undefined));
+    }
+    if (b.monime && b.monime.qmoney !== undefined) {
+      patch.monime = { qmoney: b.monime.qmoney };
+      // The Withdraw list is cached: show the change straight away.
+      require('../../services/payouts').clearPayoutCache(); // eslint-disable-line global-require
     }
     if (b.slFunding) {
       patch.slFunding = {};
