@@ -176,6 +176,28 @@ for (const country of ['NG', 'SL']) {
       const list = (await api().get('/api/notifications').set(auth(u.token))).body.data;
       expect(JSON.stringify(list)).toContain(`Hello ${country}`);
     });
+
+    test('admin message with {NAME} / {name}: each person sees their own name', async () => {
+      const a = await readyUser({ country, fullName: 'alusine kamara' });
+      const b = await readyUser({ country, fullName: 'Fatmata Sesay' });
+      const pa = await withPhone(a, 'nameA');
+      const pb = await withPhone(b, 'nameB');
+      calls.length = 0;
+      const r = await api().post('/api/admin/broadcasts').set(auth(admin.token)).send({
+        title: '{NAME}, is the rice ready?',
+        message: 'Happy holiday, {name}. Your card and transfers are ready.',
+        audience: 'selected',
+        userIds: [a.user.id, b.user.id],
+      });
+      expect(r.status).toBe(201);
+      await settle();
+      expect(pushTo(pa).find((m) => m.notification.title === 'ALUSINE, is the rice ready?' && m.notification.body.includes('Happy holiday, Alusine.'))).toBeTruthy();
+      expect(pushTo(pb).find((m) => m.notification.title === 'FATMATA, is the rice ready?')).toBeTruthy();
+      expect(pushTo(pa).some((m) => m.notification.title.includes('FATMATA'))).toBe(false);
+      const list = JSON.stringify((await api().get('/api/notifications').set(auth(b.token))).body.data);
+      expect(list).toContain('Happy holiday, Fatmata.');
+      expect(list).not.toContain('{name}');
+    });
   });
 }
 
