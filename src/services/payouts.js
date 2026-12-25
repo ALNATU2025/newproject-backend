@@ -465,9 +465,40 @@ async function solveForSend(user, dest, sendAmount, settings, accountType = 'ban
   return { ...p.breakdown, solvedFrom: Number(sendAmount) };
 }
 
+const NOT_FOUND = /not\s*found|no\s+(such\s+)?account|does\s*n[o']t\s+exist|invalid\s+(account|msisdn|phone|number)|unknown\s+(account|subscriber)|not\s+registered/i;
+
+/**
+ * Sierra Leone (Monime): the holder's name for a mobile money number or a
+ * bank account. notFound when the provider says the account doesn't exist;
+ * a provider that can't look names up just returns no name.
+ */
+async function monimeLookup(bankCode, accountNumber) {
+  const momo = (await monime.momos()).find((m) => m.id === bankCode);
+  const bank = momo ? null : (await monime.banks()).find((b) => b.id === bankCode);
+  const provider = momo || bank;
+  if (!provider || provider.canVerify === false) return { accountName: null, verified: false };
+  try {
+    const { name } = await monime.accountHolder({ providerId: bankCode, accountId: accountNumber, type: momo ? 'momo' : 'bank' });
+    return name ? { accountName: name, verified: true } : { accountName: null, verified: false };
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'PROVIDER_DECLINED' && (e.httpStatus === 404 || NOT_FOUND.test(e.message))) {
+      return {
+        accountName: null,
+        verified: false,
+        notFound: true,
+        message: momo
+          ? `This number isn't registered on ${provider.name}. Enter a correct number.`
+          : 'We couldn\'t find this account. Enter a correct account number.',
+      };
+    }
+    // Lookup unavailable: the transfer can still go ahead without a name.
+    return { accountName: null, verified: false };
+  }
+}
+
 /** The account holder's name from the bank / mobile money provider. */
 async function lookupName({ country, bankCode, accountNumber }) {
-  if (viaMonime(country)) return { accountName: null, verified: false };
+  if (viaMonime(country)) return monimeLookup(bankCode, accountNumber);
   if (viaKuda(country, 'bank')) {
     try {
       const r = await kuda.nameEnquiry({ bankCode, accountNumber });
@@ -502,6 +533,9 @@ async function quote(user, { country, accountType, bankCode, accountNumber, acco
   let name = accountName;
   let nameVerified = false;
   const looked = await lookupName({ country, bankCode: bank.code, accountNumber });
+  if (looked.notFound) {
+    throw badRequest(looked.message || 'Enter a correct account number.', 'ACCOUNT_NOT_FOUND');
+  }
   if (looked.verified) {
     name = looked.accountName;
     nameVerified = true;

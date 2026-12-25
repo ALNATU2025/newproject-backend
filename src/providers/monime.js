@@ -103,7 +103,9 @@ async function request(method, path, { body, idempotencyKey } = {}) {
       if (!env.isTest) console.warn('[monime] access token rejected or missing a permission — check its roles in Monime');
       throw unavailable('Mobile money is not available right now. Please try again later.', 'PROVIDER_AUTH');
     }
-    throw new AppError(400, typeof msg === 'string' ? msg : 'Declined by Monime', 'PROVIDER_DECLINED');
+    const declined = new AppError(400, typeof msg === 'string' ? msg : 'Declined by Monime', 'PROVIDER_DECLINED');
+    declined.httpStatus = res.status;
+    throw declined;
   }
   return json.result !== undefined ? json.result : json;
 }
@@ -125,6 +127,7 @@ async function liveMomos() {
         name: m.name || m.providerId,
         canPay: m.featureSet?.payment?.canPayFrom !== false,
         canReceive: m.featureSet?.payout?.canPayTo !== false,
+        canVerify: m.featureSet?.kycVerification?.canVerifyAccount !== false,
       }));
   } catch (e) {
     if (e instanceof AppError && e.code === 'PROVIDER_NOT_CONFIGURED') throw e;
@@ -139,11 +142,29 @@ async function banks() {
     const list = Array.isArray(r) ? r : r.items || r.data || [];
     return list
       .filter((b) => b && (b.providerId || b.id) && (!b.status || b.status.active !== false))
-      .map((b) => ({ id: b.providerId || b.id, name: b.name || b.providerId }));
+      .map((b) => ({
+        id: b.providerId || b.id,
+        name: b.name || b.providerId,
+        canVerify: b.featureSet?.kycVerification?.canVerifyAccount !== false,
+      }));
   } catch (e) {
     if (e instanceof AppError && e.code === 'PROVIDER_NOT_CONFIGURED') throw e;
     return [];
   }
+}
+
+/**
+ * The registered holder of an account at a provider (GET
+ * /v1/provider-kyc/{providerId}?accountId=…): a phone number for mobile
+ * money, an account number for a bank. Returns { name } or throws
+ * PROVIDER_DECLINED (httpStatus 404 when the account doesn't exist).
+ */
+async function accountHolder({ providerId, accountId, type = 'momo' }) {
+  const id = type === 'bank' ? String(accountId).replace(/\s/g, '') : msisdn(accountId);
+  const r = await request('GET', `/v1/provider-kyc/${encodeURIComponent(providerId)}?accountId=${encodeURIComponent(id)}`);
+  const a = (r && r.account) || {};
+  const name = String(a.holderName || a.name || '').trim();
+  return { name: name || null };
 }
 
 /** Add Money: a one-time code the customer dials and approves. */
@@ -234,6 +255,7 @@ function verifySignature(header, rawBody, { now = Date.now() } = {}) {
 }
 
 module.exports = {
+  accountHolder,
   configured,
   testMode,
   setFetch,

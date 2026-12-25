@@ -32,6 +32,13 @@ async function fakeMonime(url, opts) {
     ]);
   }
   if (opts.method === 'GET' && u.pathname === '/v1/banks') return ok([{ providerId: 'slb001', name: 'Rokel Commercial Bank', status: { active: true } }]);
+  const kyc = u.pathname.match(/^\/v1\/provider-kyc\/(.+)$/);
+  if (kyc && opts.method === 'GET') {
+    const acc = u.searchParams.get('accountId');
+    if (acc === '+23276000000' || acc === '000000000') return reply(404, { success: false, error: { message: 'Account not found' } });
+    if (acc === '+23277999999') return reply(400, { success: false, error: { message: 'Verification not supported for this provider' } });
+    return ok({ account: { id: acc, holderName: kyc[1] === 'slb001' ? 'MOHAMED BANGURA' : 'IBRAHIM CONTEH' }, provider: { id: kyc[1] } });
+  }
   if (opts.method === 'POST' && u.pathname === '/v1/payment-codes') {
     if (body.authorizedPhoneNumber && body.authorizedProviders) {
       return reply(400, { success: false, error: { message: 'A payment provider must not be set when a paying phone number is specified.' } });
@@ -302,5 +309,35 @@ describe('QMoney (Qcell)', () => {
     await updateSettings({ monime: { qmoney: true } });
     clearSettingsCache();
     clearPayoutCache();
+  });
+});
+
+
+describe('Account name check (Monime provider KYC)', () => {
+  test('mobile money and bank: name shown; wrong number refused before sending', async () => {
+    const u = await readyUser({ country: 'SL' });
+    const t = auth(u.token);
+    clearPayoutCache();
+    const momo = (await api().post('/api/payouts/lookup').set(t).send({ country: 'SL', bankCode: 'm17', accountNumber: '076123456' })).body.data;
+    expect(momo).toEqual(expect.objectContaining({ accountName: 'IBRAHIM CONTEH', verified: true, supported: true }));
+    const kycCall = calls.filter((c) => c.path.startsWith('/v1/provider-kyc/m17')).pop();
+    expect(kycCall.path).toBe('/v1/provider-kyc/m17?accountId=%2B23276123456');
+
+    const bank = (await api().post('/api/payouts/lookup').set(t).send({ country: 'SL', bankCode: 'slb001', accountNumber: '0123456789' })).body.data;
+    expect(bank.accountName).toBe('MOHAMED BANGURA');
+
+    const wrong = (await api().post('/api/payouts/lookup').set(t).send({ country: 'SL', bankCode: 'm17', accountNumber: '076000000' })).body.data;
+    expect(wrong).toEqual(expect.objectContaining({ notFound: true, verified: false }));
+    expect(wrong.message).toMatch(/Enter a correct number/);
+
+    const unsupported = (await api().post('/api/payouts/lookup').set(t).send({ country: 'SL', bankCode: 'm18', accountNumber: '077999999' })).body.data;
+    expect(unsupported).toEqual(expect.objectContaining({ verified: false, supported: false }));
+    expect(unsupported.notFound).toBeUndefined();
+
+    const q = await api().post('/api/payouts/quote').set(t).send({
+      country: 'SL', accountType: 'mobile_money', bankCode: 'm17', accountNumber: '076000000', accountName: 'Someone', amount: 50,
+    });
+    expect(q.status).toBe(400);
+    expect(q.body.code).toBe('ACCOUNT_NOT_FOUND');
   });
 });

@@ -61,7 +61,7 @@ router.post(
   validate({ body: z.object({ country, bankCode: z.string().trim().min(1), accountNumber }) }),
   asyncHandler(async (req, res) => {
     const r = await payouts.lookupName(req.body);
-    ok(res, { ...r, supported: r.verified });
+    ok(res, { ...r, supported: r.verified || Boolean(r.notFound) });
   }),
 );
 
