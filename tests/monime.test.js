@@ -36,6 +36,7 @@ async function fakeMonime(url, opts) {
   if (kyc && opts.method === 'GET') {
     const acc = u.searchParams.get('accountId');
     if (acc === '+23276000000' || acc === '000000000') return reply(404, { success: false, error: { message: 'Account not found' } });
+    if (acc === '+23277403403') return reply(403, { success: false, error: { message: 'Forbidden' } });
     if (acc === '+23277999999') return reply(400, { success: false, error: { message: 'Verification not supported for this provider' } });
     return ok({ account: { id: acc, holderName: kyc[1] === 'slb001' ? 'MOHAMED BANGURA' : 'IBRAHIM CONTEH' }, provider: { id: kyc[1] } });
   }
@@ -314,6 +315,19 @@ describe('QMoney (Qcell)', () => {
 
 
 describe('Account name check (Monime provider KYC)', () => {
+  test('admin test tool explains why no name shows', async () => {
+    const admin = await readyUser({ country: 'SL', role: 'admin' });
+    const a = auth(admin.token);
+    clearPayoutCache();
+    const good = (await api().post('/api/admin/monime/name-check').set(a).send({ providerId: 'm18', accountNumber: '099009392' })).body.data;
+    expect(good).toEqual(expect.objectContaining({ verified: true, accountName: 'IBRAHIM CONTEH', explanation: 'Name check works.' }));
+    const denied = (await api().post('/api/admin/monime/name-check').set(a).send({ providerId: 'm18', accountNumber: '077403403' })).body.data;
+    expect(denied.reason).toBe('no_permission');
+    expect(denied.explanation).toMatch(/Provider KYC/);
+    const customer = await readyUser({ country: 'SL' });
+    expect((await api().post('/api/admin/monime/name-check').set(auth(customer.token)).send({ providerId: 'm18', accountNumber: '099009392' })).status).toBe(403);
+  });
+
   test('mobile money and bank: name shown; wrong number refused before sending', async () => {
     const u = await readyUser({ country: 'SL' });
     const t = auth(u.token);
@@ -332,6 +346,7 @@ describe('Account name check (Monime provider KYC)', () => {
 
     const unsupported = (await api().post('/api/payouts/lookup').set(t).send({ country: 'SL', bankCode: 'm18', accountNumber: '077999999' })).body.data;
     expect(unsupported).toEqual(expect.objectContaining({ verified: false, supported: false }));
+    expect(unsupported.detail).toBeUndefined();
     expect(unsupported.notFound).toBeUndefined();
 
     const q = await api().post('/api/payouts/quote').set(t).send({

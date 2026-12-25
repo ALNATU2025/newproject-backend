@@ -476,10 +476,11 @@ async function monimeLookup(bankCode, accountNumber) {
   const momo = (await monime.momos()).find((m) => m.id === bankCode);
   const bank = momo ? null : (await monime.banks()).find((b) => b.id === bankCode);
   const provider = momo || bank;
-  if (!provider || provider.canVerify === false) return { accountName: null, verified: false };
+  if (!provider) return { accountName: null, verified: false, reason: 'unknown_provider' };
+  if (provider.canVerify === false) return { accountName: null, verified: false, reason: 'provider_not_supported' };
   try {
     const { name } = await monime.accountHolder({ providerId: bankCode, accountId: accountNumber, type: momo ? 'momo' : 'bank' });
-    return name ? { accountName: name, verified: true } : { accountName: null, verified: false };
+    return name ? { accountName: name, verified: true } : { accountName: null, verified: false, reason: 'no_name_returned' };
   } catch (e) {
     if (e instanceof AppError && e.code === 'PROVIDER_DECLINED' && (e.httpStatus === 404 || NOT_FOUND.test(e.message))) {
       return {
@@ -492,7 +493,12 @@ async function monimeLookup(bankCode, accountNumber) {
       };
     }
     // Lookup unavailable: the transfer can still go ahead without a name.
-    return { accountName: null, verified: false };
+    let reason = 'error';
+    if (e instanceof AppError && e.code === 'PROVIDER_AUTH') reason = 'no_permission';
+    else if (e instanceof AppError && e.code === 'PROVIDER_DECLINED') reason = 'declined';
+    else if (e && e.noAnswer) reason = 'no_answer';
+    if (!env.isTest) console.warn(`[monime] name check ${bankCode}: ${reason} — ${e && e.message}`);
+    return { accountName: null, verified: false, reason, detail: String((e && e.message) || '').slice(0, 200) };
   }
 }
 

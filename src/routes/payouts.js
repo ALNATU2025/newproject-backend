@@ -60,8 +60,8 @@ router.post(
   '/lookup',
   validate({ body: z.object({ country, bankCode: z.string().trim().min(1), accountNumber }) }),
   asyncHandler(async (req, res) => {
-    const r = await payouts.lookupName(req.body);
-    ok(res, { ...r, supported: r.verified || Boolean(r.notFound) });
+    const { detail, sessionId, ...r } = await payouts.lookupName(req.body); // detail is for admins only
+    ok(res, { ...r, ...(sessionId ? { sessionId } : {}), supported: r.verified || Boolean(r.notFound) });
   }),
 );
 

@@ -297,6 +297,29 @@ router.post(
   }),
 );
 
+// Sierra Leone name check: what Monime says for one number, and why a name
+// didn't show (not supported by the provider, token missing a permission…).
+router.post(
+  '/monime/name-check',
+  requirePermission('provider:manage'),
+  validate({ body: z.object({ providerId: z.string().trim().min(1).max(20), accountNumber: z.string().trim().min(5).max(30) }) }),
+  asyncHandler(async (req, res) => {
+    // eslint-disable-next-line global-require
+    const payouts = require('../../services/payouts');
+    const r = await payouts.lookupName({ country: 'SL', bankCode: req.body.providerId, accountNumber: req.body.accountNumber });
+    const why = {
+      provider_not_supported: "Monime says this provider doesn't support name checks.",
+      unknown_provider: "This provider isn't on the Monime list for your account.",
+      no_permission: "Your Monime access token isn't allowed to do name checks. In Monime, give the token the Provider KYC (read) permission.",
+      declined: 'Monime declined the check.',
+      no_answer: "Monime didn't answer. Try again in a minute.",
+      no_name_returned: 'Monime answered but gave no name for this account.',
+      error: 'The check failed.',
+    };
+    ok(res, { ...r, explanation: r.verified ? 'Name check works.' : r.notFound ? r.message : why[r.reason] || 'No name.' });
+  }),
+);
+
 // ── Commission & revenue ───────────────────────────────────
 
 router.get(
