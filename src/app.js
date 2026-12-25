@@ -40,6 +40,8 @@ function createApp() {
   app.use('/api/cards', express.json({ limit: '8mb' }));
   // Account level upgrades carry document photos.
   app.use('/api/tiers', express.json({ limit: '12mb' }));
+  // Offer pictures (banners, pop-up) uploaded by admins.
+  app.use('/api/admin/offers/images', express.json({ limit: '2mb' }));
   app.use(
     express.json({
       limit: '200kb',
@@ -139,6 +141,7 @@ function createApp() {
   app.use('/api/commission', require('./routes/commission'));
   app.use('/api/referrals', require('./routes/referrals'));
   app.use('/api/notifications', require('./routes/notifications'));
+  app.use('/api/offers', require('./routes/offers'));
   app.use('/api/disputes', require('./routes/disputes'));
   app.use('/api/support', require('./routes/support'));
   app.use('/api/kyc', require('./routes/kyc'));
