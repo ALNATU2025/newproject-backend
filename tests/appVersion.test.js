@@ -22,7 +22,7 @@ describe('forced updates', () => {
     expect((await api().get('/api/me').set(auth(user.token))).status).toBe(200);
     expect((await api().get('/api/app/version')).body.data.minVersion).toBeNull();
 
-    const r = await api().put('/api/admin/settings').set(a).set('X-App-Version', '9.9.9').send({ app: { minVersion: '1.5.1', latestVersion: '1.5.1', blockOldApps: true } });
+    const r = await api().patch('/api/admin/settings').set(a).set('X-App-Version', '9.9.9').send({ app: { minVersion: '1.5.1', latestVersion: '1.5.1', blockOldApps: true } });
     expect(r.status).toBe(200);
     expect(r.body.data.app).toEqual(expect.objectContaining({ minVersion: '1.5.1', blockOldApps: true }));
 
@@ -42,7 +42,7 @@ describe('forced updates', () => {
     expect((await api().get('/api/me').set(auth(user.token)).set('X-App-Version', '1.5.1')).status).toBe(200);
 
     // Turning blockOldApps off lets version-less apps back in.
-    await api().put('/api/admin/settings').set(a).set('X-App-Version', '9.9.9').send({ app: { blockOldApps: false, minVersion: '' } });
+    await api().patch('/api/admin/settings').set(a).set('X-App-Version', '9.9.9').send({ app: { blockOldApps: false, minVersion: '' } });
     expect((await api().get('/api/me').set(auth(user.token))).status).toBe(200);
   });
 });
