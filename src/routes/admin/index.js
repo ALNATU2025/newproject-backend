@@ -27,6 +27,7 @@ router.use('/roles', require('./roles'));
 router.use('/hawa', require('./hawa'));
 router.use('/vtpass', require('./vtpass'));
 router.use('/offers', require('./offers'));
+router.use('/waitlist', require('./waitlist'));
 router.use('/', require('./messages'));
 router.use('/', require('./settings'));
 

@@ -17,7 +17,7 @@ function cmp(a, b) {
 }
 
 // Webhooks (VTpass, Monime, Paystack…) and email links are servers or browsers, not the app.
-const OPEN = ['/api/app/version', '/api/health', '/api/status', '/api/offers/images', '/api/webhooks', '/api/funding-actions', '/api/dev'];
+const OPEN = ['/api/app/version', '/api/health', '/api/status', '/api/offers/images', '/api/webhooks', '/api/funding-actions', '/api/dev', '/api/waitlist'];
 
 // A phone app (Dart's http client) versus a browser: browsers send Origin on
 // API calls from the website; the app does not.

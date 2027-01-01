@@ -145,6 +145,7 @@ function createApp() {
   app.use('/api/notifications', require('./routes/notifications'));
   app.use('/api/offers', require('./routes/offers'));
   app.use('/api/app', require('./routes/app'));
+  app.use('/api/waitlist', require('./routes/waitlist'));
   app.use('/api/disputes', require('./routes/disputes'));
   app.use('/api/support', require('./routes/support'));
   app.use('/api/kyc', require('./routes/kyc'));
