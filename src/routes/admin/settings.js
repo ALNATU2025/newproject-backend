@@ -59,6 +59,7 @@ function publicSettings(s) {
     ngBankFunding: s.ngBankFunding,
     deviceCheck: { enabled: Boolean(s.deviceCheck && s.deviceCheck.enabled) },
     monime: { qmoney: !s.monime || s.monime.qmoney !== false },
+    app: s.app,
     slFunding: {
       minAmount: toNaira(s.slFunding.minAmount),
       maxAmount: toNaira(s.slFunding.maxAmount),
@@ -153,6 +154,17 @@ router.patch(
         .optional(),
       // QMoney (Qcell) for Sierra Leone Add Money and Withdraw through Monime.
       monime: z.object({ qmoney: z.boolean().optional() }).optional(),
+      // Forced updates: oldest app version allowed, and what the update screen says.
+      app: z
+        .object({
+          minVersion: z.string().trim().regex(/^(\d+\.\d+\.\d+)?$/, 'Use a version like 1.5.1').optional(),
+          latestVersion: z.string().trim().regex(/^(\d+\.\d+\.\d+)?$/, 'Use a version like 1.5.1').optional(),
+          blockOldApps: z.boolean().optional(),
+          androidUrl: z.string().trim().url().max(300).optional(),
+          iosUrl: z.union([z.literal(''), z.string().trim().url().max(300)]).optional(),
+          message: z.string().trim().min(5).max(200).optional(),
+        })
+        .optional(),
       slFunding: z
         .object({
           minAmount: z.coerce.number().min(0).optional(),
@@ -224,6 +236,9 @@ router.patch(
       patch.monime = { qmoney: b.monime.qmoney };
       // The Withdraw list is cached: show the change straight away.
       require('../../services/payouts').clearPayoutCache(); // eslint-disable-line global-require
+    }
+    if (b.app) {
+      patch.app = Object.fromEntries(Object.entries(b.app).filter(([, v]) => v !== undefined));
     }
     if (b.slFunding) {
       patch.slFunding = {};

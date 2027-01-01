@@ -119,6 +119,18 @@ const DEFAULTS = {
     qmoney: true,
   },
 
+  // Forced updates (Admin → Settings → App version). An app older than
+  // minVersion must update before it can be used. blockOldApps also turns
+  // away apps too old to say their version (1.5.0 and earlier).
+  app: {
+    minVersion: '',
+    latestVersion: '',
+    blockOldApps: false,
+    androidUrl: 'https://play.google.com/store/apps/details?id=com.dalabapay.official',
+    iosUrl: '',
+    message: 'A new version of Dalabapay is available. Please update to continue.',
+  },
+
   slFunding: {
     minAmount: 10 * LEONE,
     maxAmount: 100_000 * LEONE,

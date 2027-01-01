@@ -61,6 +61,8 @@ function createApp() {
       : ':method :safe-url :status :response-time ms'));
   }
   app.use('/api', security.noStore, security.rejectOperators, security.apiLimiter);
+  // Forced updates: too-old apps are asked to update (see services/appVersion).
+  app.use(require('./services/appVersion').guard());
 
   // Plain status for a browser or uptime monitor. No secrets — only yes/no.
   const status = () => {
@@ -142,6 +144,7 @@ function createApp() {
   app.use('/api/referrals', require('./routes/referrals'));
   app.use('/api/notifications', require('./routes/notifications'));
   app.use('/api/offers', require('./routes/offers'));
+  app.use('/api/app', require('./routes/app'));
   app.use('/api/disputes', require('./routes/disputes'));
   app.use('/api/support', require('./routes/support'));
   app.use('/api/kyc', require('./routes/kyc'));
