@@ -75,6 +75,13 @@ router.get(
   asyncHandler(async (req, res) => ok(res, publicSettings(await getSettings({ fresh: true })))),
 );
 
+// Some app builds (the 1.5.0 test version's App version page) save with PUT:
+// treat it exactly like PATCH.
+router.put('/settings', (req, res, next) => {
+  req.method = 'PATCH';
+  next();
+});
+
 router.patch(
   '/settings',
   requirePermission('settings:write'),

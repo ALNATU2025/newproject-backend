@@ -41,6 +41,11 @@ describe('forced updates', () => {
     // Up-to-date app passes.
     expect((await api().get('/api/me').set(auth(user.token)).set('X-App-Version', '1.5.1')).status).toBe(200);
 
+    // PUT works the same as PATCH (older app builds save with PUT).
+    const put = await api().put('/api/admin/settings').set(a).set('X-App-Version', '9.9.9').send({ app: { message: 'Please update now.' } });
+    expect(put.status).toBe(200);
+    expect(put.body.data.app.message).toBe('Please update now.');
+
     // Turning blockOldApps off lets version-less apps back in.
     await api().patch('/api/admin/settings').set(a).set('X-App-Version', '9.9.9').send({ app: { blockOldApps: false, minVersion: '' } });
     expect((await api().get('/api/me').set(auth(user.token))).status).toBe(200);
